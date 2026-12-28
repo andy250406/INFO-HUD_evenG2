@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>G2 Info HUD</title>
+    <style>
+      :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #111614; color: #edf4ef; }
+      body { max-width: 45rem; padding: 2rem 1rem; margin: auto; }
+      h1 { margin: 0 0 1rem; font-size: 1.5rem; }
+      #hud { position: relative; aspect-ratio: 2; width: 100%; overflow: hidden; background: #010403; border: 1px solid #28352c; border-radius: .6rem; }
+      #hud canvas { position: absolute; mix-blend-mode: screen; filter: brightness(.82) sepia(1) saturate(4) hue-rotate(61deg); }
+      form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: 1.25rem .5rem; }
+      label { display: grid; gap: .25rem; flex: 1 1 14rem; }
+      button, input { box-sizing: border-box; min-height: 2.6rem; padding: .45rem .75rem; border-radius: .35rem; font: inherit; }
+      input { min-width: 0; border: 1px solid #577060; background: #1c2720; color: inherit; }
+      button { border: 1px solid #577060; background: #253b2c; color: inherit; cursor: pointer; }
+      p { margin: .5rem 0; color: #bacac0; }
+      a { color: #a8dcba; }
+    </style>
+  </head>
+  <body>
+    <h1>G2 Info HUD</h1>
+    <div id="hud" role="img" aria-label="G2 HUD 화면"></div>
+    <p id="demo-label" hidden>미리보기용 날씨와 걸음수</p>
+    <form id="pairing">
+      <label>Android 보조 앱 연결 코드
+        <input id="pairing-code" required type="password" autocomplete="off" minlength="32" maxlength="32" pattern="[a-fA-F0-9]{32}" spellcheck="false">
+      </label>
+      <button type="submit">저장</button>
+    </form>
+    <p id="step-status" role="status"></p>
+    <button type="button" id="weather">현재 위치 날씨 새로고침</button>
+    <p id="weather-status" role="status"></p>
+    <p><a href="https://open-meteo.com/">날씨 데이터 Open-Meteo</a></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
