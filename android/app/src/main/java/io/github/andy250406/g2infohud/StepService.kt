@@ -41,16 +41,18 @@ class StepService : Service() {
         val wasConnected = hudConnected(now)
         hudLastSeen = now
         if (!wasConnected) refresh.trySend(Unit)
-        return snapshot.json(nowPlaying)
+        val steps = if (enabled(this)) snapshot else Snapshot(State.STOPPED)
+        return steps.json(nowPlaying)
+            .put("weatherEnabled", WeatherSync.enabled(this))
+            .put("weather", WeatherSync.current(this)?.json() ?: JSONObject.NULL)
+            .toString()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
             setEnabled(this, false)
-            stopSelf()
-            return START_NOT_STICKY
         }
-        if (!enabled(this)) {
+        if (!enabled(this) && !WeatherSync.enabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -90,7 +92,7 @@ class StepService : Service() {
                 else -> false
             }
             val interval = if (faster) 1_000L else 15_000L
-            if ((connected || appVisible) && now >= retryAt && (lastRead?.let { now - it >= interval } != false)) {
+            if (enabled(this) && (connected || appVisible) && now >= retryAt && (lastRead?.let { now - it >= interval } != false)) {
                 lastRead = now
                 syncOnce()
                 if (snapshot.state == State.RETRYING || snapshot.state == State.RATE_LIMITED) {
@@ -150,9 +152,9 @@ class StepService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_sync)
             .setContentTitle("G2 Info HUD")
-            .setContentText("Health Connect의 오늘 걸음수를 안경에 전달합니다.")
+            .setContentText("걸음수와 캐시된 날씨를 안경에 전달합니다.")
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "동기화 중지", stop).build())
+            .addAction(Notification.Action.Builder(null, "걸음수 동기화 중지", stop).build())
             .setOngoing(true)
             .build()
     }
@@ -187,7 +189,7 @@ class StepService : Service() {
         val count: Long? = null,
         val updatedAt: Long? = null,
     ) {
-        fun json(track: NowPlaying?): String {
+        fun json(track: NowPlaying?): JSONObject {
             val today = LocalDate.now()
             val currentDay = day == today
             return JSONObject()
@@ -197,7 +199,6 @@ class StepService : Service() {
                 .put("count", count?.takeIf { currentDay } ?: JSONObject.NULL)
                 .put("updatedAt", updatedAt?.takeIf { currentDay } ?: JSONObject.NULL)
                 .put("media", track?.json() ?: JSONObject.NULL)
-                .toString()
         }
     }
 

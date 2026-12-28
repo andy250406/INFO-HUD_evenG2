@@ -1,5 +1,5 @@
 import {
-  AppLocationAccuracy, CreateStartUpPageContainer, DeviceConnectType, ImageContainerProperty,
+  CreateStartUpPageContainer, DeviceConnectType, ImageContainerProperty,
   ImageRawDataUpdate, ImageRawDataUpdateResult, OsEventTypeList, TextContainerProperty, waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
 import { makeCanvas, paintClock, paintSteps, paintWeather, panels, weatherLabel, type PanelName, type Track } from './hud'
@@ -9,7 +9,6 @@ const preview = document.querySelector<HTMLElement>('#hud')!
 const codeInput = document.querySelector<HTMLInputElement>('#pairing-code')!
 const stepStatus = document.querySelector<HTMLElement>('#step-status')!
 const weatherStatus = document.querySelector<HTMLElement>('#weather-status')!
-const weatherButton = document.querySelector<HTMLButtonElement>('#weather')!
 const demo = new URLSearchParams(location.search).get('demo') === '1'
 const panelNames = Object.keys(panels) as PanelName[]
 const canvases = {
@@ -19,14 +18,10 @@ const canvases = {
 }
 
 type Bridge = Awaited<ReturnType<typeof waitForEvenAppBridge>>
-type Position = { latitude: number; longitude: number }
-type Weather = { temperature: number; code: number; fetchedAt: number }
+type Weather = { temperature: number; code: number; validUntil: number }
 
 const stepKey = 'g2.hud.pairing'
-const positionKey = 'g2.hud.position'
-const weatherKey = 'g2.hud.weather'
 const sizeKey = 'g2.hud.sizes'
-const weatherLifetime = 60 * 60_000
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short' })
 const stepsFormat = new Intl.NumberFormat('en-US')
@@ -39,12 +34,10 @@ let repaintRequested = false
 const painted = new Map<PanelName, string>()
 const sent = new Map<PanelName, string>()
 let pairing = localRead(stepKey) ?? ''
-let position = parsePosition(localRead(positionKey))
-let weather = parseWeather(localRead(weatherKey))
+let weather: Weather | undefined
 let steps: { count: number; day: string; updatedAt: number; receivedAt: number; current: boolean } | undefined
 let media: { track: Track; receivedAt: number } | undefined
 let polling = false
-let fetchingWeather = false
 let sizes = parseSizes(localRead(sizeKey)) ?? { ...defaultSizes }
 const editedSizes = new Set<typeof sizeItems[number]>()
 let loadingNativeSizes = false
@@ -107,25 +100,6 @@ const sizeInputs = sizeItems.map(item => {
   return { item, select }
 })
 
-function parsePosition(raw: string | null): Position | undefined {
-  try {
-    const value = JSON.parse(raw ?? 'null')
-    if (value && Number.isFinite(value.latitude) && Math.abs(value.latitude) <= 90 &&
-      Number.isFinite(value.longitude) && Math.abs(value.longitude) <= 180) return value
-  } catch {
-    return undefined
-  }
-}
-
-function parseWeather(raw: string | null): Weather | undefined {
-  try {
-    const value = JSON.parse(raw ?? 'null')
-    if (value && Number.isFinite(value.temperature) && Number.isInteger(value.code) && Number.isFinite(value.fetchedAt)) return value
-  } catch {
-    return undefined
-  }
-}
-
 function dayOf(now: Date) {
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
@@ -167,7 +141,7 @@ function render() {
   const date = dateFormat.format(now).replace(',', '')
   const time = timeFormat.format(now)
   const conditions = demo ? { temperature: 21, code: 2 } :
-    weather && Date.now() - weather.fetchedAt < weatherLifetime ? weather : undefined
+    weather && now.getTime() < weather.validUntil ? weather : undefined
   const today = steps?.day === dayOf(now) ? steps : undefined
   const format = today && today.count >= 1_000_000 ? compactStepsFormat : stepsFormat
   const stepsLabel = demo ? '6,482' : today ? format.format(today.count) : '—'
@@ -190,6 +164,7 @@ function render() {
 async function receiveSteps() {
   if (demo || closing || polling) return
   if (!pairing) {
+    weatherStatus.textContent = '날씨를 표시하려면 Android 보조 앱을 연결하세요.'
     stepStatus.textContent = '보조 앱에서 Health Connect를 연결하고 연결 코드를 입력하세요.'
     return
   }
@@ -205,6 +180,8 @@ async function receiveSteps() {
     if (response.status === 401) {
       steps = undefined
       media = undefined
+      weather = undefined
+      weatherStatus.textContent = ''
       stepStatus.textContent = '연결 코드를 확인하세요.'
       return
     }
@@ -214,11 +191,25 @@ async function receiveSteps() {
     if (data?.source !== 'health-connect') {
       steps = undefined
       media = undefined
+      weather = undefined
+      weatherStatus.textContent = ''
       stepStatus.textContent = 'Android 보조 앱을 Health Connect 지원 버전으로 업데이트하세요.'
       return
     }
     const now = new Date()
     const day = dayOf(now)
+    const cached = data.weather
+    weather = Number.isFinite(cached?.temperature) && Number.isInteger(cached?.code)
+      && Number.isSafeInteger(cached?.validUntil) && cached.validUntil > now.getTime()
+      ? { temperature: Math.round(cached.temperature), code: cached.code, validUntil: cached.validUntil }
+      : undefined
+    if (data.weatherEnabled === undefined) {
+      weatherStatus.textContent = '백그라운드 날씨를 사용하려면 Android 보조 앱을 업데이트하세요.'
+    } else if (!data.weatherEnabled) {
+      weatherStatus.textContent = 'Android 보조 앱에서 날씨 자동 갱신을 켜세요.'
+    } else {
+      weatherStatus.textContent = weather ? '보조 앱에 저장된 현재 날씨' : '보조 앱에서 다음 날씨 갱신을 기다리는 중입니다.'
+    }
     const title = typeof data.media?.title === 'string' ? data.media.title.trim().slice(0, 256) : ''
     const artist = typeof data.media?.artist === 'string' ? data.media.artist.trim().slice(0, 256) : undefined
     media = title ? { track: { title, artist }, receivedAt: now.getTime() } : undefined
@@ -243,6 +234,9 @@ async function receiveSteps() {
       case 'unavailable':
         stepStatus.textContent = '보조 앱에서 Health Connect 설치 또는 업데이트 상태를 확인하세요.'
         break
+      case 'stopped':
+        stepStatus.textContent = 'Android 보조 앱에서 걸음수 동기화가 꺼져 있습니다.'
+        break
       case 'rate_limited':
         stepStatus.textContent = 'Health Connect의 요청 제한으로 잠시 기다린 뒤 다시 확인합니다.'
         break
@@ -257,35 +251,6 @@ async function receiveSteps() {
   }
 }
 
-async function refreshWeather(coordinates: Position) {
-  if (demo || closing || fetchingWeather) return
-  fetchingWeather = true
-  weatherStatus.textContent = '현재 날씨를 가져오는 중…'
-  try {
-    const endpoint = new URL('https://api.open-meteo.com/v1/forecast')
-    endpoint.search = new URLSearchParams({
-      latitude: coordinates.latitude.toFixed(2),
-      longitude: coordinates.longitude.toFixed(2),
-      current: 'temperature_2m,weather_code',
-      temperature_unit: 'celsius',
-    }).toString()
-    const response = await fetch(endpoint, { signal: AbortSignal.timeout(8000) })
-    if (!response.ok) throw new Error(`Weather status ${response.status}`)
-    const { current } = await response.json()
-    if (!Number.isFinite(current?.temperature_2m) || !Number.isInteger(current?.weather_code)) {
-      throw new Error('Unavailable weather data')
-    }
-    weather = { temperature: current.temperature_2m, code: current.weather_code, fetchedAt: Date.now() }
-    weatherStatus.textContent = '현재 위치 날씨를 갱신했습니다.'
-    await save(weatherKey, JSON.stringify(weather))
-  } catch {
-    weatherStatus.textContent = '날씨를 가져오지 못했습니다. 인터넷 연결을 확인하세요.'
-  } finally {
-    fetchingWeather = false
-    render()
-  }
-}
-
 document.querySelector<HTMLFormElement>('#pairing')!.addEventListener('submit', async event => {
   event.preventDefault()
   const value = codeInput.value.trim().toLowerCase()
@@ -296,30 +261,11 @@ document.querySelector<HTMLFormElement>('#pairing')!.addEventListener('submit', 
     codeInput.value = ''
     steps = undefined
     media = undefined
+    weather = undefined
     render()
     void receiveSteps()
   } catch {
     stepStatus.textContent = '연결 코드를 저장하지 못했습니다.'
-  }
-})
-
-weatherButton.addEventListener('click', async () => {
-  if (demo) return
-  weatherButton.disabled = true
-  try {
-    const options = { accuracy: AppLocationAccuracy.Low, timeoutMs: 8000 }
-    const found = bridge ? await bridge.getAppLocation(options) :
-      await new Promise<Position>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(result => resolve(result.coords), reject, { timeout: 8000 })
-      })
-    if (!found) throw new Error('Location is unavailable')
-    position = { latitude: Number(found.latitude.toFixed(2)), longitude: Number(found.longitude.toFixed(2)) }
-    await save(positionKey, JSON.stringify(position))
-    await refreshWeather(position)
-  } catch {
-    weatherStatus.textContent = '위치를 가져오지 못했습니다. 위치 권한을 확인하세요.'
-  } finally {
-    weatherButton.disabled = false
   }
 })
 
@@ -332,8 +278,8 @@ function restoreDisplay() {
 async function connectGlasses() {
   bridge = await waitForEvenAppBridge()
   loadingNativeSizes = true
-  const [storedPairing, storedPosition, storedWeather, storedSizes] = await Promise.all(
-    [stepKey, positionKey, weatherKey, sizeKey].map(key => bridge!.getLocalStorage(key).catch(() => '')),
+  const [storedPairing, storedSizes] = await Promise.all(
+    [stepKey, sizeKey].map(key => bridge!.getLocalStorage(key).catch(() => '')),
   )
   const savedSizes = parseSizes(storedSizes)
   if (savedSizes) {
@@ -345,8 +291,6 @@ async function connectGlasses() {
   loadingNativeSizes = false
   if (editedSizes.size) persistSizes()
   pairing = storedPairing || pairing
-  position = parsePosition(storedPosition) ?? position
-  weather = parseWeather(storedWeather) ?? weather
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
     containerTotalNum: 4,
     imageObject: panelNames.map(name => new ImageContainerProperty(panels[name])),
@@ -370,27 +314,19 @@ async function connectGlasses() {
     if (status.connectType === DeviceConnectType.Connected) restoreDisplay()
   })
   restoreDisplay()
-  if (position && (!weather || Date.now() - weather.fetchedAt >= 15 * 60_000)) void refreshWeather(position)
 }
 
 if (demo) {
   document.querySelector<HTMLElement>('#demo-label')!.hidden = false
   document.querySelector<HTMLElement>('#pairing')!.hidden = true
-  weatherButton.hidden = true
-} else {
-  weatherStatus.textContent = position ? '저장된 위치의 날씨를 표시합니다.' : '날씨를 표시하려면 현재 위치를 불러오세요.'
 }
 render()
 void receiveSteps()
-if (position && !demo && !weather) void refreshWeather(position)
 setInterval(() => {
   if (closing) return
   render()
   void receiveSteps()
 }, 1000)
-setInterval(() => {
-  if (position) void refreshWeather(position)
-}, 15 * 60_000)
 function startGlassesBridge() {
   if (bridge) return
   void connectGlasses().catch(error => console.warn('Even Hub bridge unavailable', error))

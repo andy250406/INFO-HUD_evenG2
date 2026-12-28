@@ -1,5 +1,7 @@
 package io.github.andy250406.g2infohud
 
+import android.Manifest
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
@@ -32,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var disconnect: Button
     private lateinit var mediaAccess: Button
+    private lateinit var weatherToggle: Button
     private var notice: String? = null
 
     private val permissionRequest = registerForActivityResult(
@@ -46,13 +50,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val weatherSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (WeatherSync.hasBackgroundLocation(this)) enableWeather()
+    }
+
+    private val backgroundLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) enableWeather()
+    }
+
+    private val foregroundLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) requestWeatherAccess()
+    }
+
     private val updateStatus = object : Runnable {
         override fun run() {
-            val result = StepService.snapshot
+            val result = if (StepService.enabled(this@MainActivity)) StepService.snapshot else StepService.Snapshot(StepService.State.STOPPED)
             val count = result.count?.takeIf { result.day == LocalDate.now() }
             val steps = count?.let { "\n오늘 걸음수 ${NumberFormat.getIntegerInstance().format(it)}" }.orEmpty()
             status.text = notice ?: (result.state.label + steps)
-            disconnect.isEnabled = StepService.running || StepService.enabled(this@MainActivity)
+            disconnect.isEnabled = StepService.enabled(this@MainActivity)
             handler.postDelayed(this, 500)
         }
     }
@@ -100,12 +116,24 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         content.addView(mediaAccess)
+        weatherToggle = Button(this).apply {
+            setOnClickListener {
+                if (WeatherSync.enabled(this@MainActivity)) {
+                    WeatherSync.disable(this@MainActivity)
+                    if (!StepService.enabled(this@MainActivity)) stopService(Intent(this@MainActivity, StepService::class.java))
+                    updateWeatherButton()
+                } else {
+                    requestWeatherAccess()
+                }
+            }
+        }
+        content.addView(weatherToggle)
         disconnect = Button(this).apply {
-            text = "HUD 동기화 중지"
+            text = "걸음수 동기화 중지"
             setOnClickListener {
                 notice = null
                 StepService.setEnabled(this@MainActivity, false)
-                stopService(Intent(this@MainActivity, StepService::class.java))
+                if (!WeatherSync.enabled(this@MainActivity)) stopService(Intent(this@MainActivity, StepService::class.java))
             }
         }
         content.addView(disconnect)
@@ -118,13 +146,43 @@ class MainActivity : ComponentActivity() {
         StepService.appVisible = true
         mediaAccess.text = if (NowPlaying.hasAccess(this)) "음악 표시 권한 관리" else "음악 표시 켜기 · 알림 접근 허용"
         handler.post(updateStatus)
-        if (StepService.enabled(this)) connectService()
+        updateWeatherButton()
+        if (StepService.enabled(this) || WeatherSync.enabled(this)) connectService()
     }
 
     override fun onPause() {
         StepService.appVisible = false
         handler.removeCallbacks(updateStatus)
         super.onPause()
+    }
+
+    private fun updateWeatherButton() {
+        weatherToggle.text = if (WeatherSync.enabled(this)) "날씨 자동 갱신 끄기" else "날씨 자동 갱신 켜기"
+    }
+
+    private fun requestWeatherAccess() {
+        when {
+            WeatherSync.hasBackgroundLocation(this) -> enableWeather()
+            !WeatherSync.hasForegroundLocation(this) ->
+                foregroundLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            Build.VERSION.SDK_INT == 29 ->
+                backgroundLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            else -> AlertDialog.Builder(this)
+                .setTitle("백그라운드 날씨 갱신")
+                .setMessage("앱이 닫혀 있을 때도 날씨를 갱신하려면 앱 설정의 위치 권한에서 ‘항상 허용’을 선택하세요. 정확한 위치는 필요하지 않습니다.")
+                .setNegativeButton("취소", null)
+                .setPositiveButton("앱 설정 열기") { _, _ ->
+                    weatherSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                }
+                .show()
+        }
+    }
+
+    private fun enableWeather() {
+        if (!WeatherSync.hasBackgroundLocation(this)) return
+        WeatherSync.enable(this)
+        updateWeatherButton()
+        connectService()
     }
 
     private fun connectService() {
