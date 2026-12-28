@@ -34,17 +34,8 @@ const weatherCodes = {
 
 type WeatherKind = keyof typeof weatherCodes
 const weatherKinds = Object.keys(weatherCodes) as WeatherKind[]
-const weatherLabels: Record<WeatherKind, string> = {
-  sun: '해', partlyCloudy: '해와 구름', cloud: '구름', fog: '안개', rain: '비', snow: '눈',
-}
-
-function weatherKind(code?: number) {
+export function weatherKind(code?: number) {
   return weatherKinds.find(kind => code !== undefined && weatherCodes[kind].includes(code))
-}
-
-export function weatherLabel(code?: number) {
-  const kind = weatherKind(code)
-  return kind ? weatherLabels[kind] : '미수신'
 }
 
 export function makeCanvas(name: PanelName, preview: HTMLElement) {

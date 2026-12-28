@@ -2,14 +2,19 @@ import {
   CreateStartUpPageContainer, DeviceConnectType, ImageContainerProperty,
   ImageRawDataUpdate, ImageRawDataUpdateResult, OsEventTypeList, TextContainerProperty, waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
-import { makeCanvas, paintClock, paintSteps, paintWeather, panels, weatherLabel, type PanelName, type Track } from './hud'
-import { defaultSizes, isSize, items, parseSizes, sizeItems, sizeOptions } from './display-settings'
+import { makeCanvas, paintClock, paintSteps, paintWeather, panels, weatherKind, type PanelName, type Track } from './hud'
+import { defaultSizes, isSize, parseSizes, sizeItems, sizeOptions } from './display-settings'
+import {
+  dateParts, dateStyles, defaultFormat, effectiveTimeStyle, formatDate, formatTime, languages, locale,
+  parseFormat, setFormatField, timeStyles, type FormatSettings, type Language,
+} from './display-format'
+import { messages, type Message } from './translations'
 
 const preview = document.querySelector<HTMLElement>('#hud')!
 const codeInput = document.querySelector<HTMLInputElement>('#pairing-code')!
 const stepStatus = document.querySelector<HTMLElement>('#step-status')!
 const weatherStatus = document.querySelector<HTMLElement>('#weather-status')!
-const demo = new URLSearchParams(location.search).get('demo') === '1'
+const demo = document.documentElement.dataset.demo === 'true' || new URLSearchParams(location.search).get('demo') === '1'
 const panelNames = Object.keys(panels) as PanelName[]
 const canvases = {
   weather: makeCanvas('weather', preview),
@@ -22,10 +27,9 @@ type Weather = { temperature: number; code: number; validUntil: number }
 
 const stepKey = 'g2.hud.pairing'
 const sizeKey = 'g2.hud.sizes'
-const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short' })
+const formatKey = 'g2.hud.format'
 const stepsFormat = new Intl.NumberFormat('en-US')
-const compactStepsFormat = new Intl.NumberFormat('en-US', { notation: 'compact' })
+const compactStepsFormat = new Map<Language, Intl.NumberFormat>()
 let bridge: Bridge | undefined
 let ready = false
 let closing = false
@@ -40,9 +44,29 @@ let media: { track: Track; receivedAt: number } | undefined
 let polling = false
 let sizes = parseSizes(localRead(sizeKey)) ?? { ...defaultSizes }
 const editedSizes = new Set<typeof sizeItems[number]>()
-let loadingNativeSizes = false
-let sizeWrites = Promise.resolve()
-let sizeVersion = 0
+let formatting = parseFormat(localRead(formatKey)) ?? { ...defaultFormat }
+const editedFormats = new Set<keyof FormatSettings>()
+let loadingNativeSettings = false
+let settingsWrites = Promise.resolve()
+let settingsVersion = 0
+let settingsMessage: Message | undefined
+let stepMessage: Message | undefined
+let weatherMessage: Message | undefined
+
+function translate(key: Message) {
+  return messages[formatting.language][key]
+}
+
+function renderMessages() {
+  const labels: [HTMLElement, Message | undefined][] = [
+    [stepStatus, stepMessage], [weatherStatus, weatherMessage],
+    [document.querySelector<HTMLElement>('#hud-settings-status')!, settingsMessage],
+  ]
+  for (const [node, key] of labels) {
+    const text = key ? translate(key) : ''
+    if (node.textContent !== text) node.textContent = text
+  }
+}
 
 function localRead(key: string) {
   try {
@@ -60,45 +84,112 @@ async function save(key: string, value: string) {
   }
 }
 
-function persistSizes() {
-  const version = ++sizeVersion
-  if (loadingNativeSizes) return
-  const value = JSON.stringify(sizes)
-  const status = document.querySelector<HTMLElement>('#hud-size-status')!
-  sizeWrites = sizeWrites.then(async () => {
-    if (version !== sizeVersion) return
+function persistSettings() {
+  const version = ++settingsVersion
+  if (loadingNativeSettings) return
+  const entries: [string, string][] = []
+  if (editedSizes.size) entries.push([sizeKey, JSON.stringify(sizes)])
+  if (editedFormats.size) entries.push([formatKey, JSON.stringify(formatting)])
+  settingsWrites = settingsWrites.then(async () => {
+    if (version !== settingsVersion) return
     try {
-      await save(sizeKey, value)
-      if (version === sizeVersion) status.textContent = '크기 설정을 저장했습니다.'
+      for (const [key, value] of entries) await save(key, value)
+      if (version === settingsVersion) settingsMessage = 'saved'
     } catch {
-      if (version === sizeVersion) status.textContent = '크기 설정을 저장하지 못했습니다.'
+      if (version === settingsVersion) settingsMessage = 'saveFailed'
     }
+    renderMessages()
   })
+}
+
+function makeField(parent: HTMLElement, id: string) {
+  const field = document.createElement('div')
+  field.className = 'hud-field'
+  const label = document.createElement('label')
+  const select = document.createElement('select')
+  select.id = id
+  label.htmlFor = id
+  field.append(label, select)
+  parent.append(field)
+  return { label, select }
 }
 
 const sizeGrid = document.querySelector<HTMLElement>('#hud-sizes')!
 const sizeInputs = sizeItems.map(item => {
-  const field = document.createElement('div')
-  field.className = 'hud-size'
-  const label = document.createElement('label')
-  const select = document.createElement('select')
-  select.id = `hud-size-${item}`
-  label.htmlFor = select.id
-  label.textContent = items[item]
-  select.replaceChildren(...sizeOptions.map((name, index) => new Option(name, String(index))))
-  select.value = String(sizes[item])
+  const { label, select } = makeField(sizeGrid, `hud-size-${item}`)
   select.addEventListener('change', () => {
     const value = Number(select.value)
     if (!isSize(value)) return
     sizes[item] = value
     editedSizes.add(item)
     render()
-    persistSizes()
+    persistSettings()
   })
-  field.append(label, select)
-  sizeGrid.append(field)
-  return { item, select }
+  return { item, label, select }
 })
+
+const sample = new Date(2026, 0, 1, 13, 5)
+const formatGrid = document.querySelector<HTMLElement>('#hud-formats')!
+const formatInputs = [
+  { item: 'dateParts', choices: dateParts },
+  { item: 'dateStyle', choices: dateStyles },
+  { item: 'timeStyle', choices: timeStyles },
+].map(({ item, choices }) => {
+  const key = item as 'dateParts' | 'dateStyle' | 'timeStyle'
+  const { label, select } = makeField(formatGrid, `hud-format-${key}`)
+  select.addEventListener('change', () => {
+    if (!setFormatField(formatting, key, select.value)) return
+    editedFormats.add(key)
+    refreshSettingsUI()
+    render()
+    persistSettings()
+  })
+  return { key, choices, label, select }
+})
+
+const languageMenu = document.querySelector<HTMLDetailsElement>('#language')!
+const languageButtons = (Object.keys(languages) as Language[]).map(language => {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.lang = language
+  button.textContent = languages[language]
+  button.addEventListener('click', () => {
+    formatting.language = language
+    editedFormats.add('language')
+    refreshSettingsUI()
+    render()
+    persistSettings()
+    languageMenu.open = false
+    languageMenu.querySelector('summary')?.focus()
+  })
+  document.querySelector('#language-options')!.append(button)
+  return { language, button }
+})
+const translatedNodes = document.querySelectorAll<HTMLElement>('[data-message]')
+
+function refreshSettingsUI() {
+  const language = formatting.language
+  document.documentElement.lang = locale[language]
+  for (const node of translatedNodes) node.textContent = translate(node.dataset.message as Message)
+  for (const { language: code, button } of languageButtons) button.setAttribute('aria-pressed', String(code === language))
+  for (const { item, label, select } of sizeInputs) {
+    label.textContent = translate(item)
+    select.replaceChildren(...sizeOptions.map((name, index) => new Option(translate(name), String(index))))
+    select.value = String(sizes[item])
+  }
+  for (const { key, choices, label, select } of formatInputs) {
+    label.textContent = translate(key)
+    const options = key === 'timeStyle' && language === 'en' ? ['h24', 'h12'] as const : choices
+    select.replaceChildren(...options.map(choice => {
+      const selection = { ...formatting }
+      setFormatField(selection, key, choice)
+      const example = key === 'timeStyle' ? formatTime(sample, selection) : formatDate(sample, selection)
+      return new Option(`${translate(choice)} · ${example}`, choice)
+    }))
+    select.value = key === 'timeStyle' ? effectiveTimeStyle(language, formatting.timeStyle) : formatting[key]
+  }
+  renderMessages()
+}
 
 function dayOf(now: Date) {
   const month = String(now.getMonth() + 1).padStart(2, '0')
@@ -138,13 +229,17 @@ async function pushToGlasses() {
 
 function render() {
   const now = new Date()
-  const date = dateFormat.format(now).replace(',', '')
-  const time = timeFormat.format(now)
+  const date = formatDate(now, formatting)
+  const time = formatTime(now, formatting)
   const conditions = demo ? { temperature: 21, code: 2 } :
     weather && now.getTime() < weather.validUntil ? weather : undefined
   const today = steps?.day === dayOf(now) ? steps : undefined
-  const format = today && today.count >= 1_000_000 ? compactStepsFormat : stepsFormat
-  const stepsLabel = demo ? '6,482' : today ? format.format(today.count) : '—'
+  const language = formatting.language
+  if (today && today.count >= 1_000_000 && !compactStepsFormat.has(language)) {
+    compactStepsFormat.set(language, new Intl.NumberFormat(locale[language], { notation: 'compact' }))
+  }
+  const stepFormatter = today && today.count >= 1_000_000 ? compactStepsFormat.get(language)! : stepsFormat
+  const stepsLabel = demo ? '6,482' : today ? stepFormatter.format(today.count) : '—'
   const track = media && now.getTime() - media.receivedAt < 4_000 ? media.track : undefined
   const stale = !demo && !!today && (
     !today.current || now.getTime() - today.receivedAt >= 10_000 || now.getTime() - today.updatedAt >= 45_000
@@ -156,16 +251,18 @@ function render() {
   paint('steps', JSON.stringify([stepsLabel, stale, sizes.stepIcon, sizes.steps]),
     () => paintSteps(canvases.steps, stepsLabel, stale, sizes))
   const header = track ? [track.title, track.artist].filter(Boolean).join(' - ') : date
-  const degrees = conditions ? Math.round(conditions.temperature) + '°C' : '미수신'
-  preview.ariaLabel = `${header} ${time}, 날씨 ${weatherLabel(conditions?.code)}, 기온 ${degrees}, 걸음수 ${stepsLabel}`
+  const degrees = conditions ? Math.round(conditions.temperature) + '°C' : translate('unavailable')
+  preview.ariaLabel = `${header} ${time}, ${translate('weather')} ${translate(weatherKind(conditions?.code) ?? 'unavailable')}, ${translate('temperature')} ${degrees}, ${translate('steps')} ${stepsLabel}`
+  renderMessages()
   void pushToGlasses()
 }
 
 async function receiveSteps() {
   if (demo || closing || polling) return
   if (!pairing) {
-    weatherStatus.textContent = '날씨를 표시하려면 Android 보조 앱을 연결하세요.'
-    stepStatus.textContent = '보조 앱에서 Health Connect를 연결하고 연결 코드를 입력하세요.'
+    weatherMessage = 'pairWeather'
+    stepMessage = 'pairSteps'
+    renderMessages()
     return
   }
   const currentCode = pairing
@@ -181,8 +278,8 @@ async function receiveSteps() {
       steps = undefined
       media = undefined
       weather = undefined
-      weatherStatus.textContent = ''
-      stepStatus.textContent = '연결 코드를 확인하세요.'
+      weatherMessage = undefined
+      stepMessage = 'badCode'
       return
     }
     if (!response.ok) throw new Error(`Step service status ${response.status}`)
@@ -192,8 +289,8 @@ async function receiveSteps() {
       steps = undefined
       media = undefined
       weather = undefined
-      weatherStatus.textContent = ''
-      stepStatus.textContent = 'Android 보조 앱을 Health Connect 지원 버전으로 업데이트하세요.'
+      weatherMessage = undefined
+      stepMessage = 'updateHealth'
       return
     }
     const now = new Date()
@@ -204,11 +301,11 @@ async function receiveSteps() {
       ? { temperature: Math.round(cached.temperature), code: cached.code, validUntil: cached.validUntil }
       : undefined
     if (data.weatherEnabled === undefined) {
-      weatherStatus.textContent = '백그라운드 날씨를 사용하려면 Android 보조 앱을 업데이트하세요.'
+      weatherMessage = 'updateWeather'
     } else if (!data.weatherEnabled) {
-      weatherStatus.textContent = 'Android 보조 앱에서 날씨 자동 갱신을 켜세요.'
+      weatherMessage = 'enableWeather'
     } else {
-      weatherStatus.textContent = weather ? '보조 앱에 저장된 현재 날씨' : '보조 앱에서 다음 날씨 갱신을 기다리는 중입니다.'
+      weatherMessage = weather ? 'cachedWeather' : 'waitingWeather'
     }
     const title = typeof data.media?.title === 'string' ? data.media.title.trim().slice(0, 256) : ''
     const artist = typeof data.media?.artist === 'string' ? data.media.artist.trim().slice(0, 256) : undefined
@@ -220,31 +317,31 @@ async function receiveSteps() {
       : undefined
     switch (data.status) {
       case 'ok':
-        stepStatus.textContent = steps ? 'Health Connect에서 가져온 오늘 걸음수' : '오늘 걸음수를 확인하는 중…'
+        stepMessage = steps ? 'todaySteps' : 'waitingSteps'
         break
       case 'no_data':
-        stepStatus.textContent = 'Health Connect에 오늘 걸음 기록이 없습니다. 삼성 헬스의 걸음수 공유를 확인하세요.'
+        stepMessage = 'noSteps'
         break
       case 'permission_required':
-        stepStatus.textContent = '보조 앱에서 Health Connect 걸음수 읽기를 허용하세요.'
+        stepMessage = 'permissionSteps'
         break
       case 'foreground_required':
-        stepStatus.textContent = '백그라운드 읽기 권한이 필요합니다. 지원하지 않는 휴대폰에서는 보조 앱을 열어 갱신하세요.'
+        stepMessage = 'backgroundSteps'
         break
       case 'unavailable':
-        stepStatus.textContent = '보조 앱에서 Health Connect 설치 또는 업데이트 상태를 확인하세요.'
+        stepMessage = 'unavailableSteps'
         break
       case 'stopped':
-        stepStatus.textContent = 'Android 보조 앱에서 걸음수 동기화가 꺼져 있습니다.'
+        stepMessage = 'stoppedSteps'
         break
       case 'rate_limited':
-        stepStatus.textContent = 'Health Connect의 요청 제한으로 잠시 기다린 뒤 다시 확인합니다.'
+        stepMessage = 'limitedSteps'
         break
       default:
-        stepStatus.textContent = 'Health Connect 연결을 확인하는 중…'
+        stepMessage = 'checkingHealth'
     }
   } catch {
-    if (pairing === currentCode) stepStatus.textContent = '보조 앱 연결 대기 중. 휴대폰에서 HUD 동기화가 켜져 있는지 확인하세요.'
+    if (pairing === currentCode) stepMessage = 'waitingCompanion'
   } finally {
     polling = false
     render()
@@ -265,7 +362,8 @@ document.querySelector<HTMLFormElement>('#pairing')!.addEventListener('submit', 
     render()
     void receiveSteps()
   } catch {
-    stepStatus.textContent = '연결 코드를 저장하지 못했습니다.'
+    stepMessage = 'pairingFailed'
+    renderMessages()
   }
 })
 
@@ -277,19 +375,25 @@ function restoreDisplay() {
 
 async function connectGlasses() {
   bridge = await waitForEvenAppBridge()
-  loadingNativeSizes = true
-  const [storedPairing, storedSizes] = await Promise.all(
-    [stepKey, sizeKey].map(key => bridge!.getLocalStorage(key).catch(() => '')),
+  loadingNativeSettings = true
+  const [storedPairing, storedSizes, storedFormat] = await Promise.all(
+    [stepKey, sizeKey, formatKey].map(key => bridge!.getLocalStorage(key).catch(() => '')),
   )
   const savedSizes = parseSizes(storedSizes)
   if (savedSizes) {
-    for (const { item, select } of sizeInputs) {
+    for (const item of sizeItems) {
       if (!editedSizes.has(item)) sizes[item] = savedSizes[item]
-      select.value = String(sizes[item])
     }
   }
-  loadingNativeSizes = false
-  if (editedSizes.size) persistSizes()
+  const savedFormat = parseFormat(storedFormat)
+  if (savedFormat) {
+    for (const key of Object.keys(savedFormat) as (keyof FormatSettings)[]) {
+      if (!editedFormats.has(key)) setFormatField(formatting, key, savedFormat[key])
+    }
+  }
+  loadingNativeSettings = false
+  refreshSettingsUI()
+  if (editedSizes.size || editedFormats.size) persistSettings()
   pairing = storedPairing || pairing
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
     containerTotalNum: 4,
@@ -320,6 +424,7 @@ if (demo) {
   document.querySelector<HTMLElement>('#demo-label')!.hidden = false
   document.querySelector<HTMLElement>('#pairing')!.hidden = true
 }
+refreshSettingsUI()
 render()
 void receiveSteps()
 setInterval(() => {
