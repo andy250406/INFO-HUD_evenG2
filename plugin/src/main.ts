@@ -2,7 +2,8 @@ import {
   AppLocationAccuracy, CreateStartUpPageContainer, DeviceConnectType, ImageContainerProperty,
   ImageRawDataUpdate, ImageRawDataUpdateResult, OsEventTypeList, TextContainerProperty, waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
-import { makeCanvas, paintClock, paintSteps, paintWeather, panels, type PanelName, type Track } from './hud'
+import { makeCanvas, paintClock, paintSteps, paintWeather, panels, weatherLabel, type PanelName, type Track } from './hud'
+import { defaultSizes, isSize, items, parseSizes, sizeItems, sizeOptions } from './display-settings'
 
 const preview = document.querySelector<HTMLElement>('#hud')!
 const codeInput = document.querySelector<HTMLInputElement>('#pairing-code')!
@@ -24,6 +25,7 @@ type Weather = { temperature: number; code: number; fetchedAt: number }
 const stepKey = 'g2.hud.pairing'
 const positionKey = 'g2.hud.position'
 const weatherKey = 'g2.hud.weather'
+const sizeKey = 'g2.hud.sizes'
 const weatherLifetime = 60 * 60_000
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short' })
@@ -43,6 +45,11 @@ let steps: { count: number; day: string; updatedAt: number; receivedAt: number; 
 let media: { track: Track; receivedAt: number } | undefined
 let polling = false
 let fetchingWeather = false
+let sizes = parseSizes(localRead(sizeKey)) ?? { ...defaultSizes }
+const editedSizes = new Set<typeof sizeItems[number]>()
+let loadingNativeSizes = false
+let sizeWrites = Promise.resolve()
+let sizeVersion = 0
 
 function localRead(key: string) {
   try {
@@ -59,6 +66,46 @@ async function save(key: string, value: string) {
     localStorage.setItem(key, value)
   }
 }
+
+function persistSizes() {
+  const version = ++sizeVersion
+  if (loadingNativeSizes) return
+  const value = JSON.stringify(sizes)
+  const status = document.querySelector<HTMLElement>('#hud-size-status')!
+  sizeWrites = sizeWrites.then(async () => {
+    if (version !== sizeVersion) return
+    try {
+      await save(sizeKey, value)
+      if (version === sizeVersion) status.textContent = '크기 설정을 저장했습니다.'
+    } catch {
+      if (version === sizeVersion) status.textContent = '크기 설정을 저장하지 못했습니다.'
+    }
+  })
+}
+
+const sizeGrid = document.querySelector<HTMLElement>('#hud-sizes')!
+const sizeInputs = sizeItems.map(item => {
+  const field = document.createElement('div')
+  field.className = 'hud-size'
+  const label = document.createElement('label')
+  const select = document.createElement('select')
+  select.id = `hud-size-${item}`
+  label.htmlFor = select.id
+  label.textContent = items[item]
+  select.replaceChildren(...sizeOptions.map((name, index) => new Option(name, String(index))))
+  select.value = String(sizes[item])
+  select.addEventListener('change', () => {
+    const value = Number(select.value)
+    if (!isSize(value)) return
+    sizes[item] = value
+    editedSizes.add(item)
+    render()
+    persistSizes()
+  })
+  field.append(label, select)
+  sizeGrid.append(field)
+  return { item, select }
+})
 
 function parsePosition(raw: string | null): Position | undefined {
   try {
@@ -128,11 +175,15 @@ function render() {
   const stale = !demo && !!today && (
     !today.current || now.getTime() - today.receivedAt >= 10_000 || now.getTime() - today.updatedAt >= 45_000
   )
-  paint('weather', `${conditions?.temperature}/${conditions?.code}`, () => paintWeather(canvases.weather, conditions))
-  paint('clock', JSON.stringify([track ?? date, time]), () => paintClock(canvases.clock, date, time, track))
-  paint('steps', `${stepsLabel}/${stale}`, () => paintSteps(canvases.steps, stepsLabel, stale))
-  const header = track ? [track.title, track.artist].filter(Boolean).join(' · ') : date
-  preview.ariaLabel = `${header} ${time}, 기온 ${conditions ? Math.round(conditions.temperature) + '°C' : '미수신'}, 걸음수 ${stepsLabel}`
+  paint('weather', JSON.stringify([conditions?.temperature, conditions?.code, sizes.weatherIcon, sizes.temperature]),
+    () => paintWeather(canvases.weather, conditions, sizes))
+  paint('clock', JSON.stringify([track ?? date, time, sizes.date, sizes.time]),
+    () => paintClock(canvases.clock, date, time, track, sizes))
+  paint('steps', JSON.stringify([stepsLabel, stale, sizes.stepIcon, sizes.steps]),
+    () => paintSteps(canvases.steps, stepsLabel, stale, sizes))
+  const header = track ? [track.title, track.artist].filter(Boolean).join(' - ') : date
+  const degrees = conditions ? Math.round(conditions.temperature) + '°C' : '미수신'
+  preview.ariaLabel = `${header} ${time}, 날씨 ${weatherLabel(conditions?.code)}, 기온 ${degrees}, 걸음수 ${stepsLabel}`
   void pushToGlasses()
 }
 
@@ -280,9 +331,19 @@ function restoreDisplay() {
 
 async function connectGlasses() {
   bridge = await waitForEvenAppBridge()
-  const [storedPairing, storedPosition, storedWeather] = await Promise.all(
-    [stepKey, positionKey, weatherKey].map(key => bridge!.getLocalStorage(key).catch(() => '')),
+  loadingNativeSizes = true
+  const [storedPairing, storedPosition, storedWeather, storedSizes] = await Promise.all(
+    [stepKey, positionKey, weatherKey, sizeKey].map(key => bridge!.getLocalStorage(key).catch(() => '')),
   )
+  const savedSizes = parseSizes(storedSizes)
+  if (savedSizes) {
+    for (const { item, select } of sizeInputs) {
+      if (!editedSizes.has(item)) sizes[item] = savedSizes[item]
+      select.value = String(sizes[item])
+    }
+  }
+  loadingNativeSizes = false
+  if (editedSizes.size) persistSizes()
   pairing = storedPairing || pairing
   position = parsePosition(storedPosition) ?? position
   weather = parseWeather(storedWeather) ?? weather
@@ -290,7 +351,7 @@ async function connectGlasses() {
     containerTotalNum: 4,
     imageObject: panelNames.map(name => new ImageContainerProperty(panels[name])),
     textObject: [new TextContainerProperty({
-      containerID: 4, containerName: 'input', xPosition: 278, yPosition: 70, width: 20, height: 20,
+      containerID: 4, containerName: 'input', xPosition: 278, yPosition: 82, width: 20, height: 20,
       borderWidth: 0, paddingLength: 0, content: '', isEventCapture: 1,
     })],
   }))
