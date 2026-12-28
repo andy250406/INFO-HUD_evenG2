@@ -7,6 +7,26 @@ Even Realities G2의 576×288 화면 상단에 날씨, 날짜, 시간, 걸음수
 | 날씨 아이콘 | 날짜와 요일 또는 제목 - 가수 | 발자국 아이콘 |
 | 섭씨 온도 | 24시간제 시각 | 오늘 걸음수 |
 
+## 설치 및 배포
+
+| 파일 | 용도 |
+| --- | --- |
+| [G2 Info HUD 플러그인 0.5.1 (.ehpk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.5.1/even-g2-info-hud-0.5.1.ehpk) | Even Hub 개발자 포털에 업로드 |
+| [Android 보조 앱 0.3.0 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.5.1/g2-info-hud-android-0.3.0-debug.apk) | G2와 페어링한 Android 휴대폰에 직접 설치하는 테스트 빌드 |
+
+### Even Hub에 플러그인 등록
+
+1. Even Realities 계정으로 개발자 포털에 로그인합니다. 처음이면 새 앱을 만들고 이름을 **G2 Info HUD**, 패키지 ID를 `io.github.andy250406.g2infohud`로 설정한 뒤 위의 `.ehpk`를 첫 빌드로 업로드합니다. 같은 앱의 새 버전은 기존 앱의 **Builds**에 업로드합니다. [Even Hub 개발자 포털](https://hub.evenrealities.com/) · [공식 시작 가이드](https://hub.evenrealities.com/docs/getting-started/overview)
+2. **본인과 테스터만 설치**하려면 빌드를 Beta로 지정하고 설치할 계정에 테스터 초대를 보냅니다. 초대를 수락한 계정으로 휴대폰의 **Even Realities 앱 → Me → Beta tester → Install**에서 설치합니다. 본인 계정으로 테스트할 때도 그 계정의 테스터 권한을 확인하세요. [Even Hub 공식 베타 배포 안내](https://github.com/even-realities/everything-evenhub/blob/main/plugins/everything-evenhub/skills/build-and-deploy/SKILL.md)
+3. **일반 사용자에게 공개**하려면 포털의 **Builds → 해당 빌드의 Private 표시 → Submit for review**에서 심사를 요청합니다. 심사와 공개 게시를 마치면 사용자는 Even Realities 앱의 Even Hub에서 플러그인을 설치할 수 있습니다. [Even Hub 공식 배포 안내](https://github.com/even-realities/everything-evenhub/blob/main/plugins/everything-evenhub/skills/build-and-deploy/SKILL.md)
+
+개발 중 내 기기에서 먼저 확인하려면 아래 [빌드 및 미리보기](#빌드-및-미리보기)의 개발용 QR 방법을 사용할 수 있습니다.
+
+### Android 보조 앱 설치
+
+1. G2와 페어링한 **Android 10 이상** 휴대폰에서 위의 `.apk`를 내려받고 다운로드 목록에서 열어 설치합니다. Android가 설치 출처 권한을 요청하면 APK를 열고 있는 브라우저나 파일 앱에 대해 **이 출처 허용**을 켭니다.
+2. **G2 Info HUD** 보조 앱을 열고 [휴대폰과 안경 연결](#휴대폰과-안경-연결)에 따라 필요한 권한을 설정합니다. 보조 앱에서 연결 코드를 복사한 뒤, 같은 휴대폰의 **Even Realities 앱**에서 HUD 플러그인을 열어 붙여넣으면 연결됩니다.
+
 ## 휴대폰과 안경 연결
 
 1. 삼성 헬스 걸음수를 사용하려면 삼성 헬스와 Health Connect 연결 설정에서 **걸음수 공유(쓰기)**를 허용합니다. 다른 앱이 Health Connect에 저장하는 걸음 기록도 사용할 수 있습니다.
