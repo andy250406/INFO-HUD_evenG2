@@ -3,7 +3,7 @@ import type { DisplaySizes } from './display-settings'
 const viewportWidth = 576
 const viewportHeight = 288
 const topRow = 17
-const bottomRow = 48
+const bottomRows = [40, 44, 48, 50] as const
 
 export const panels = {
   weather: { containerID: 1, containerName: 'weather', xPosition: 12, yPosition: 12, width: 108, height: 66 },
@@ -145,7 +145,7 @@ export function paintWeather(
 ) {
   clear(context)
   weatherSymbol(context, weatherKind(weather?.code), pixels.weatherIcon[sizes.weatherIcon])
-  text(context, weather ? `${Math.round(weather.temperature)}°C` : '—°C', bottomRow, pixels.temperature[sizes.temperature])
+  text(context, weather ? `${Math.round(weather.temperature)}°C` : '—°C', bottomRows[sizes.temperature], pixels.temperature[sizes.temperature])
 }
 
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined
@@ -183,7 +183,7 @@ export function paintClock(
   font(context, size)
   const header = track ? fitTrack(context, track, context.canvas.width - 8) : date
   text(context, header, topRow, size, '#cecece')
-  text(context, time, bottomRow, pixels.time[sizes.time], '#ffffff')
+  text(context, time, bottomRows[sizes.time], pixels.time[sizes.time], '#ffffff')
 }
 
 export function paintSteps(
@@ -202,5 +202,5 @@ export function paintSteps(
   context.ellipse(6, -3, 4.5, 7.5, .25, 0, 2 * Math.PI)
   context.fill()
   context.restore()
-  text(context, label, bottomRow, pixels.steps[sizes.steps], brightness)
+  text(context, label, bottomRows[sizes.steps], pixels.steps[sizes.steps], brightness)
 }

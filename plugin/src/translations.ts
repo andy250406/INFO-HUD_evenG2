@@ -1,11 +1,11 @@
 import type { Language } from './display-format'
 
 const ko = {
-  language: '언어', settings: 'HUD 설정', sizes: '항목별 크기', dateParts: '날짜 표시 항목',
+  settings: 'HUD 설정', sizes: '항목별 크기', dateParts: '날짜 표시 항목',
   dateStyle: '날짜 표기 형식', timeStyle: '시간 표기 형식',
   full: '전체 날짜 (요일 생략)', monthWeekday: '월·일·요일', dayWeekday: '일·요일',
   textFull: '텍스트 전체', textShort: '텍스트 축약', numericShort: '숫자 축약', numericLong: '숫자 전체',
-  h24: '24시간', h12: '12시간', units24: '24시간 단위 표기', units12: '12시간 단위 표기',
+  h24: '24시간', h12: '12시간', h12Plain: '12시간 (오전·오후 숨김)', units24: '24시간 단위 표기', units12: '12시간 단위 표기',
   tiny: '아주작게', small: '작게', normal: '보통', large: '크게',
   date: '날짜 / 제목 - 가수', time: '시간', steps: '걸음수', stepIcon: '걸음 아이콘', weatherIcon: '날씨 아이콘', temperature: '온도',
   demo: '미리보기용 날씨와 걸음수', pairing: 'Android 보조 앱 연결 코드', save: '저장', saved: 'HUD 설정을 저장했습니다.',
@@ -35,11 +35,11 @@ type Messages = Record<Message, string>
 export const messages: Record<Language, Messages> = {
   ko,
   en: {
-    language: 'Language', settings: 'HUD settings', sizes: 'Item sizes', dateParts: 'Date fields',
+    settings: 'HUD settings', sizes: 'Item sizes', dateParts: 'Date fields',
     dateStyle: 'Date notation', timeStyle: 'Time format',
     full: 'Full date (no weekday)', monthWeekday: 'Month, day and weekday', dayWeekday: 'Day and weekday',
     textFull: 'Full text', textShort: 'Short text', numericShort: 'Short numeric', numericLong: 'Full numeric',
-    h24: '24-hour', h12: '12-hour', units24: '24-hour with units', units12: '12-hour with units',
+    h24: '24-hour', h12: '12-hour', h12Plain: '12-hour (no AM/PM)', units24: '24-hour with units', units12: '12-hour with units',
     tiny: 'Very small', small: 'Small', normal: 'Medium', large: 'Large',
     date: 'Date / Title - Artist', time: 'Time', steps: 'Step count', stepIcon: 'Step icon', weatherIcon: 'Weather icon', temperature: 'Temperature',
     demo: 'Sample weather and steps', pairing: 'Android companion pairing code', save: 'Save', saved: 'HUD settings saved.',
@@ -63,11 +63,11 @@ export const messages: Record<Language, Messages> = {
     waitingCompanion: 'Waiting for the companion. Check that HUD sync is on.',
   },
   ja: {
-    language: '言語', settings: 'HUD設定', sizes: '項目のサイズ', dateParts: '日付の表示項目',
+    settings: 'HUD設定', sizes: '項目のサイズ', dateParts: '日付の表示項目',
     dateStyle: '日付の表記', timeStyle: '時刻の表記',
     full: '年月日（曜日なし）', monthWeekday: '月・日・曜日', dayWeekday: '日・曜日',
     textFull: '文字表記（標準）', textShort: '文字表記（短縮）', numericShort: '数字表記（短縮）', numericLong: '数字表記（標準）',
-    h24: '24時間', h12: '12時間', units24: '24時間（時・分）', units12: '12時間（時・分）',
+    h24: '24時間', h12: '12時間', h12Plain: '12時間（午前・午後なし）', units24: '24時間（時・分）', units12: '12時間（時・分）',
     tiny: '極小', small: '小', normal: '標準', large: '大',
     date: '日付 / 曲名 - アーティスト', time: '時刻', steps: '歩数', stepIcon: '歩数アイコン', weatherIcon: '天気アイコン', temperature: '気温',
     demo: 'プレビュー用の天気と歩数', pairing: 'Android連携アプリのペアリングコード', save: '保存', saved: 'HUD設定を保存しました。',

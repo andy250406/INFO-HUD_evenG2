@@ -3,7 +3,7 @@ export type Language = keyof typeof languages
 
 export const dateParts = ['full', 'monthWeekday', 'dayWeekday'] as const
 export const dateStyles = ['textFull', 'textShort', 'numericShort', 'numericLong'] as const
-export const timeStyles = ['h24', 'h12', 'units24', 'units12'] as const
+export const timeStyles = ['h24', 'h12', 'h12Plain', 'units24', 'units12'] as const
 
 export type DateParts = typeof dateParts[number]
 type DateStyle = typeof dateStyles[number]
@@ -67,6 +67,7 @@ export function formatTime(now: Date, { language, timeStyle }: FormatSettings) {
   const hour12 = hour % 12 || 12
   const style = effectiveTimeStyle(language, timeStyle)
   if (style === 'h24') return `${pad(hour)}:${pad(minute)}`
+  if (style === 'h12Plain') return `${hour12}:${pad(minute)}`
   if (language === 'en') return `${hour12}:${pad(minute)} ${hour < 12 ? 'AM' : 'PM'}`
 
   const korean = language === 'ko'

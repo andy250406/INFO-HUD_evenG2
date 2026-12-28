@@ -179,7 +179,7 @@ function refreshSettingsUI() {
   }
   for (const { key, choices, label, select } of formatInputs) {
     label.textContent = translate(key)
-    const options = key === 'timeStyle' && language === 'en' ? ['h24', 'h12'] as const : choices
+    const options = key === 'timeStyle' && language === 'en' ? ['h24', 'h12', 'h12Plain'] as const : choices
     select.replaceChildren(...options.map(choice => {
       const selection = { ...formatting }
       setFormatField(selection, key, choice)
