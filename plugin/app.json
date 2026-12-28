@@ -2,14 +2,14 @@
   "package_id": "io.github.andy250406.g2infohud",
   "edition": "202601",
   "name": "G2 Info HUD",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     { "name": "location", "desc": "Show the current outdoor temperature and weather." },
     {
       "name": "network",
-      "desc": "Read local Android step counts and retrieve current weather.",
+      "desc": "Read daily step totals from the local Health Connect companion and retrieve current weather.",
       "whitelist": ["http://127.0.0.1:8765", "https://api.open-meteo.com"]
     }
   ],

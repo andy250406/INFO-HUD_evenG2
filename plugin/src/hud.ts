@@ -3,11 +3,12 @@ const viewportHeight = 288
 
 export const panels = {
   weather: { containerID: 1, containerName: 'weather', xPosition: 18, yPosition: 12, width: 86, height: 54 },
-  clock: { containerID: 2, containerName: 'clock', xPosition: 238, yPosition: 12, width: 100, height: 54 },
+  clock: { containerID: 2, containerName: 'clock', xPosition: 184, yPosition: 12, width: 208, height: 54 },
   steps: { containerID: 3, containerName: 'steps', xPosition: 458, yPosition: 12, width: 100, height: 54 },
 } as const
 
 export type PanelName = keyof typeof panels
+export type Track = { title: string; artist?: string }
 
 export function makeCanvas(name: PanelName, preview: HTMLElement) {
   const panel = panels[name]
@@ -80,12 +81,28 @@ export function paintWeather(context: CanvasRenderingContext2D, weather?: { temp
   text(context, weather ? `${Math.round(weather.temperature)}°C` : '—°C', 0, 46, 19)
 }
 
-export function paintClock(context: CanvasRenderingContext2D, date: string, time: string) {
+function fit(context: CanvasRenderingContext2D, label: string, size: number) {
+  context.font = `600 ${size}px sans-serif`
+  const width = context.canvas.width - 8
+  if (context.measureText(label).width <= width) return label
+  const glyphs = Array.from(label)
+  while (glyphs.length && context.measureText(glyphs.join('') + '…').width > width) glyphs.pop()
+  return glyphs.join('') + '…'
+}
+
+export function paintClock(context: CanvasRenderingContext2D, date: string, time: string, track?: Track) {
   clear(context)
   context.textAlign = 'center'
   const center = context.canvas.width / 2
-  text(context, date, center, 19, 16, '#adadad')
-  text(context, time, center, 46, 24, '#ffffff')
+  if (track?.artist) {
+    text(context, fit(context, track.title, 15), center, 13, 15)
+    text(context, fit(context, track.artist, 12), center, 26, 12, '#adadad')
+  } else if (track) {
+    text(context, fit(context, track.title, 15), center, 19, 15)
+  } else {
+    text(context, date, center, 19, 16, '#adadad')
+  }
+  text(context, time, center, 50, 22, '#ffffff')
 }
 
 export function paintSteps(context: CanvasRenderingContext2D, label: string, isStale: boolean) {

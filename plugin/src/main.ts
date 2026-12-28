@@ -2,7 +2,7 @@ import {
   AppLocationAccuracy, CreateStartUpPageContainer, DeviceConnectType, ImageContainerProperty,
   ImageRawDataUpdate, ImageRawDataUpdateResult, OsEventTypeList, TextContainerProperty, waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
-import { makeCanvas, paintClock, paintSteps, paintWeather, panels, type PanelName } from './hud'
+import { makeCanvas, paintClock, paintSteps, paintWeather, panels, type PanelName, type Track } from './hud'
 
 const preview = document.querySelector<HTMLElement>('#hud')!
 const codeInput = document.querySelector<HTMLInputElement>('#pairing-code')!
@@ -39,7 +39,8 @@ const sent = new Map<PanelName, string>()
 let pairing = localRead(stepKey) ?? ''
 let position = parsePosition(localRead(positionKey))
 let weather = parseWeather(localRead(weatherKey))
-let steps: { count: number; day: string; receivedAt: number } | undefined
+let steps: { count: number; day: string; updatedAt: number; receivedAt: number; current: boolean } | undefined
+let media: { track: Track; receivedAt: number } | undefined
 let polling = false
 let fetchingWeather = false
 
@@ -123,18 +124,22 @@ function render() {
   const today = steps?.day === dayOf(now) ? steps : undefined
   const format = today && today.count >= 1_000_000 ? compactStepsFormat : stepsFormat
   const stepsLabel = demo ? '6,482' : today ? format.format(today.count) : '—'
-  const stale = !demo && !!today && Date.now() - today.receivedAt >= 10_000
+  const track = media && now.getTime() - media.receivedAt < 4_000 ? media.track : undefined
+  const stale = !demo && !!today && (
+    !today.current || now.getTime() - today.receivedAt >= 10_000 || now.getTime() - today.updatedAt >= 45_000
+  )
   paint('weather', `${conditions?.temperature}/${conditions?.code}`, () => paintWeather(canvases.weather, conditions))
-  paint('clock', `${date}/${time}`, () => paintClock(canvases.clock, date, time))
+  paint('clock', JSON.stringify([track ?? date, time]), () => paintClock(canvases.clock, date, time, track))
   paint('steps', `${stepsLabel}/${stale}`, () => paintSteps(canvases.steps, stepsLabel, stale))
-  preview.ariaLabel = `${date} ${time}, 기온 ${conditions ? Math.round(conditions.temperature) + '°C' : '미수신'}, 걸음수 ${stepsLabel}`
+  const header = track ? [track.title, track.artist].filter(Boolean).join(' · ') : date
+  preview.ariaLabel = `${header} ${time}, 기온 ${conditions ? Math.round(conditions.temperature) + '°C' : '미수신'}, 걸음수 ${stepsLabel}`
   void pushToGlasses()
 }
 
 async function receiveSteps() {
   if (demo || closing || polling) return
   if (!pairing) {
-    stepStatus.textContent = '보조 앱에서 측정을 시작하고 연결 코드를 입력하세요.'
+    stepStatus.textContent = '보조 앱에서 Health Connect를 연결하고 연결 코드를 입력하세요.'
     return
   }
   const currentCode = pairing
@@ -148,19 +153,53 @@ async function receiveSteps() {
     if (pairing !== currentCode) return
     if (response.status === 401) {
       steps = undefined
+      media = undefined
       stepStatus.textContent = '연결 코드를 확인하세요.'
       return
     }
     if (!response.ok) throw new Error(`Step service status ${response.status}`)
     const data = await response.json()
     if (pairing !== currentCode) return
-    if (!Number.isSafeInteger(data.count) || data.count < 0 || data.count > 99999999 || data.day !== dayOf(new Date())) {
-      throw new Error('Invalid daily step count')
+    if (data?.source !== 'health-connect') {
+      steps = undefined
+      media = undefined
+      stepStatus.textContent = 'Android 보조 앱을 Health Connect 지원 버전으로 업데이트하세요.'
+      return
     }
-    steps = { count: data.count, day: data.day, receivedAt: Date.now() }
-    stepStatus.textContent = '휴대폰 센서 연결됨'
+    const now = new Date()
+    const day = dayOf(now)
+    const title = typeof data.media?.title === 'string' ? data.media.title.trim().slice(0, 256) : ''
+    const artist = typeof data.media?.artist === 'string' ? data.media.artist.trim().slice(0, 256) : undefined
+    media = title ? { track: { title, artist }, receivedAt: now.getTime() } : undefined
+    const hasCount = Number.isSafeInteger(data.count) && data.count >= 0 && data.count <= 99999999
+    const hasTimestamp = Number.isSafeInteger(data.updatedAt) && data.updatedAt > 0 && data.updatedAt <= now.getTime()
+    steps = data.day === day && hasCount && hasTimestamp
+      ? { count: data.count, day, updatedAt: data.updatedAt, receivedAt: now.getTime(), current: data.status === 'ok' }
+      : undefined
+    switch (data.status) {
+      case 'ok':
+        stepStatus.textContent = steps ? 'Health Connect에서 가져온 오늘 걸음수' : '오늘 걸음수를 확인하는 중…'
+        break
+      case 'no_data':
+        stepStatus.textContent = 'Health Connect에 오늘 걸음 기록이 없습니다. 삼성 헬스의 걸음수 공유를 확인하세요.'
+        break
+      case 'permission_required':
+        stepStatus.textContent = '보조 앱에서 Health Connect 걸음수 읽기를 허용하세요.'
+        break
+      case 'foreground_required':
+        stepStatus.textContent = '백그라운드 읽기 권한이 필요합니다. 지원하지 않는 휴대폰에서는 보조 앱을 열어 갱신하세요.'
+        break
+      case 'unavailable':
+        stepStatus.textContent = '보조 앱에서 Health Connect 설치 또는 업데이트 상태를 확인하세요.'
+        break
+      case 'rate_limited':
+        stepStatus.textContent = 'Health Connect의 요청 제한으로 잠시 기다린 뒤 다시 확인합니다.'
+        break
+      default:
+        stepStatus.textContent = 'Health Connect 연결을 확인하는 중…'
+    }
   } catch {
-    if (pairing === currentCode) stepStatus.textContent = '보조 앱 연결 대기 중. 휴대폰에서 측정이 켜져 있는지 확인하세요.'
+    if (pairing === currentCode) stepStatus.textContent = '보조 앱 연결 대기 중. 휴대폰에서 HUD 동기화가 켜져 있는지 확인하세요.'
   } finally {
     polling = false
     render()
@@ -205,6 +244,7 @@ document.querySelector<HTMLFormElement>('#pairing')!.addEventListener('submit', 
     pairing = value
     codeInput.value = ''
     steps = undefined
+    media = undefined
     render()
     void receiveSteps()
   } catch {
@@ -286,7 +326,7 @@ setInterval(() => {
   if (closing) return
   render()
   void receiveSteps()
-}, 2000)
+}, 1000)
 setInterval(() => {
   if (position) void refreshWeather(position)
 }, 15 * 60_000)
