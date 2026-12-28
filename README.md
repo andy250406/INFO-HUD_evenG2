@@ -16,6 +16,8 @@ Even Realities G2의 576×288 화면 상단에 날씨, 날짜, 시간, 걸음수
 
 ### Even Hub에 플러그인 등록
 
+Even Hub의 **Short description** 권장 문구는 `Everyday HUD for steps, weather, time, and music`입니다.
+
 1. Even Realities 계정으로 개발자 포털에 로그인합니다. 처음이면 새 앱을 만들고 이름을 **G2 Info HUD**, 패키지 ID를 `io.github.andy250406.g2infohud`로 설정한 뒤 위의 `.ehpk`를 첫 빌드로 업로드합니다. 같은 앱의 새 버전은 기존 앱의 **Builds**에 업로드합니다. [Even Hub 개발자 포털](https://hub.evenrealities.com/) · [공식 시작 가이드](https://hub.evenrealities.com/docs/getting-started/overview)
 2. **본인과 테스터만 설치**하려면 빌드를 Beta로 지정하고 설치할 계정에 테스터 초대를 보냅니다. 초대를 수락한 계정으로 휴대폰의 **Even Realities 앱 → Me → Beta tester → Install**에서 설치합니다. 본인 계정으로 테스트할 때도 그 계정의 테스터 권한을 확인하세요. [Even Hub 공식 베타 배포 안내](https://github.com/even-realities/everything-evenhub/blob/main/plugins/everything-evenhub/skills/build-and-deploy/SKILL.md)
 3. **일반 사용자에게 공개**하려면 포털의 **Builds → 해당 빌드의 Private 표시 → Submit for review**에서 심사를 요청합니다. 심사와 공개 게시를 마치면 사용자는 Even Realities 앱의 Even Hub에서 플러그인을 설치할 수 있습니다. [Even Hub 공식 배포 안내](https://github.com/even-realities/everything-evenhub/blob/main/plugins/everything-evenhub/skills/build-and-deploy/SKILL.md)
