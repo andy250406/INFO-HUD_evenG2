@@ -57,4 +57,24 @@
     <string name="notify_steps">歩数の合計をHUDに送信しています。</string>
     <string name="notify_weather">保存した天気をHUDに送信しています。</string>
     <string name="privacy_health">G2 Info HUDはヘルスコネクトから今日の歩数の合計を読み取ります。Evenアプリの使用中に更新するにはバックグラウンドでの読み取りが必要です。歩数は同じ端末のペアリング済みプラグインにのみ送信されます。アプリで同期を停止するかヘルスコネクトで権限を取り消せます。</string>
+    <string name="step_source">歩数の取得元</string>
+    <string name="step_source_value">歩数の取得元 · %1$s</string>
+    <string name="samsung_connect">Samsung Health に接続</string>
+    <string name="samsung_stop">Samsung Health の同期を停止</string>
+    <string name="samsung_connected">Samsung Health に接続済み</string>
+    <string name="samsung_stopped">Samsung Health の同期はオフ</string>
+    <string name="samsung_no_steps">Samsung Health に今日の歩数がありません。</string>
+    <string name="samsung_sdk_missing">このビルドには Samsung Health Data SDK が含まれていません。</string>
+    <string name="samsung_permission">Samsung Health でデータの読み取りを許可してください。</string>
+    <string name="samsung_error">Samsung Health のインストールとアクセス許可を確認してください。</string>
+    <string name="samsung_pulse_on">Samsung Health の心拍数読み取りを許可</string>
+    <string name="samsung_pulse_off">心拍数の共有を停止</string>
+    <string name="privacy_samsung">許可を得て Samsung Health の今日の歩数と最新の保存済み心拍数を読み取り、端末内の接続でペアリングした HUD に表示します。</string>
+    <string name="samsung_error_code">%1$s（Samsung Health エラー %2$d）</string>
+    <string name="samsung_sdk_access_denied">Samsung Health が SDK アクセスを拒否しました。このテスト版にはデータ読み取り用の開発者モードまたは Samsung のアプリ承認が必要です。</string>
+    <string name="samsung_not_installed">Samsung Health をインストールして一度開いてください。</string>
+    <string name="samsung_update_required">Samsung Health を最新版に更新してください。</string>
+    <string name="samsung_open_app">Samsung Health を開いて初期設定を完了してから再接続してください。</string>
+    <string name="samsung_account_restricted">この Samsung Health アカウントではデータを共有できません。</string>
+    <string name="samsung_timeout">Samsung Health の応答がタイムアウトしました。アプリを開いて接続を再確認してください。</string>
 </resources>

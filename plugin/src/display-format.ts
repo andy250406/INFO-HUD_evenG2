@@ -3,6 +3,7 @@ export type Language = keyof typeof languages
 
 export const dateParts = ['full', 'monthWeekday', 'dayWeekday'] as const
 export const dateStyles = ['textFull', 'textShort', 'numericShort', 'numericLong'] as const
+export const metricModes = ['stepsOnly', 'stepsAndPulse', 'pulseOnly'] as const
 export const timeStyles = ['h24', 'h12', 'h12Plain', 'units24', 'units12'] as const
 
 export type DateParts = typeof dateParts[number]
@@ -13,15 +14,16 @@ export type FormatSettings = {
   dateParts: DateParts
   dateStyle: DateStyle
   timeStyle: TimeStyle
+  metrics: typeof metricModes[number]
 }
 
 export const defaultFormat: FormatSettings = {
-  language: 'auto', dateParts: 'monthWeekday', dateStyle: 'textShort', timeStyle: 'h24',
+  language: 'auto', dateParts: 'monthWeekday', dateStyle: 'textShort', timeStyle: 'h24', metrics: 'stepsOnly',
 }
 
 export const formatFields = {
   language: ['auto', ...Object.keys(languages)],
-  dateParts, dateStyle: dateStyles, timeStyle: timeStyles,
+  dateParts, dateStyle: dateStyles, timeStyle: timeStyles, metrics: metricModes,
 }
 
 export function setFormatField<K extends keyof FormatSettings>(settings: FormatSettings, key: K, value: unknown) {

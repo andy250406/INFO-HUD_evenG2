@@ -9,6 +9,7 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
 
     <queries>
+        <package android:name="com.sec.android.app.shealth" />
         <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="androidx.health.ACTION_HEALTH_CONNECT_SETTINGS" />

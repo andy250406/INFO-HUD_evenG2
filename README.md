@@ -17,23 +17,23 @@ Even Realities G2의 576×288 화면 상단에 날씨, 날짜, 시간, 걸음수
 
 ## 설치 및 배포
 
-플러그인 **0.8.1**과 Android 보조 앱 **0.5.0**을 함께 사용하세요. 보조 앱은 아래 두 APK 중 하나만 설치하면 됩니다. 이미 보조 앱 0.5.0을 사용 중이면 플러그인만 업데이트하세요.
+플러그인 **0.8.3**과 Android 보조 앱 **0.5.4**를 함께 사용하세요. 보조 앱은 아래 두 APK 중 하나만 설치하면 됩니다. 삼성 헬스 심박수를 최대 10분 동안 표시하려면 양쪽을 업데이트해야 합니다.
 
 | 다운로드 | 용도 |
 | --- | --- |
-| [G2 Info HUD 플러그인 0.8.1 (.ehpk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.1/even-g2-info-hud-0.8.1.ehpk) | Even Hub 개발자 포털의 기존 앱에 새 빌드로 업로드 |
-| [Android Basic 0.5.0 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.1/g2-info-hud-android-0.5.0-basic.apk) **권장** | 걸음수와 날씨 연동. 알림 접근 없이 사용하며 곡명과 가수는 표시하지 않음 |
-| [Android 전체판 0.5.0 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.1/g2-info-hud-android-0.5.0-debug.apk) | Basic 기능과 재생 중인 곡명·가수 표시. 알림 접근이 필요하며 Play 프로텍트가 설치를 차단할 수 있음 |
+| [G2 Info HUD 플러그인 0.8.3 (.ehpk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/even-g2-info-hud-0.8.3.ehpk) | Even Hub 개발자 포털의 기존 앱에 새 빌드로 업로드 |
+| [Android Basic 0.5.4 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/g2-info-hud-android-0.5.4-samsung-basic.apk) **권장** | 걸음수, 삼성 헬스 심박수, 날씨 연동. 알림 접근 없이 사용하며 곡명과 가수는 표시하지 않음 |
+| [Android 전체판 0.5.4 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/g2-info-hud-android-0.5.4-samsung-debug.apk) | Basic 기능과 재생 중인 곡명·가수 표시. 알림 접근이 필요하며 Play 프로텍트가 설치를 차단할 수 있음 |
 
 ### Android 보조 앱 설치
 
 1. G2와 페어링한 **Android 10 이상** 휴대폰에서 사용할 APK를 선택합니다. 두 파일 모두 개발용 서명으로 빌드했으며 같은 패키지 ID를 사용하므로 동시에 설치할 수 없습니다.
-2. **음악 정보가 필요 없거나 전체판 설치가 차단되면** Google Play 프로텍트를 켠 상태에서 [Basic APK](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.1/g2-info-hud-android-0.5.0-basic.apk)를 설치하세요. Basic은 음악 재생 중에도 날짜를 표시합니다.
-3. **곡명과 가수가 필요하면** [전체판 APK](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.1/g2-info-hud-android-0.5.0-debug.apk)를 선택하세요. 전체판에는 재생 정보를 가져오기 위한 Android 알림 접근 서비스가 포함되어 있어 설치 단계에서 차단될 수 있습니다. 앱 안에서 음악 표시를 끄더라도 이 서비스 선언은 남습니다.
+2. **음악 정보가 필요 없거나 전체판 설치가 차단되면** Google Play 프로텍트를 켠 상태에서 [Basic APK](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/g2-info-hud-android-0.5.4-samsung-basic.apk)를 설치하세요. Basic은 음악 재생 중에도 날짜를 표시합니다.
+3. **곡명과 가수가 필요하면** [전체판 APK](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/g2-info-hud-android-0.5.4-samsung-debug.apk)를 선택하세요. 전체판에는 재생 정보를 가져오기 위한 Android 알림 접근 서비스가 포함되어 있어 설치 단계에서 차단될 수 있습니다. 앱 안에서 음악 표시를 끄더라도 이 서비스 선언은 남습니다.
 4. 설치 후 보조 앱을 열고 [휴대폰과 안경 연결](#휴대폰과-안경-연결)에 따라 권한을 설정하고 Even 앱에 연결 코드를 입력하세요.
 
 > [!WARNING]
-> Play 프로텍트를 끄면 휴대폰 전체의 유해 앱 검사 기능이 약해집니다. 보호 기능을 유지하고 Basic을 사용하는 것을 권장합니다. 전체판 설치를 위해 보호 기능을 일시적으로 비활성화하기로 했다면 먼저 [배포 파일의 SHA-256 체크섬](https://github.com/andy250406/INFO-HUD_evenG2/blob/downloads-v0.8.1/SHA256SUMS.txt)을 확인하고, **설치 성공 여부와 관계없이 시도 직후 Play 프로텍트를 다시 켜세요.** 기기와 보안 정책에 따라 어느 버전이든 설치가 제한될 수 있습니다.
+> Play 프로텍트를 끄면 휴대폰 전체의 유해 앱 검사 기능이 약해집니다. 보호 기능을 유지하고 Basic을 사용하는 것을 권장합니다. 전체판 설치를 위해 보호 기능을 일시적으로 비활성화하기로 했다면 먼저 [배포 파일의 SHA-256 체크섬](https://github.com/andy250406/INFO-HUD_evenG2/blob/downloads-v0.8.3/SHA256SUMS.txt)을 확인하고, **설치 성공 여부와 관계없이 시도 직후 Play 프로텍트를 다시 켜세요.** 기기와 보안 정책에 따라 어느 버전이든 설치가 제한될 수 있습니다.
 
 ### Even Hub에 플러그인 등록
 
@@ -122,3 +122,11 @@ cd android
 - 착용 중 상단 배치의 가독성과 HUD가 다른 G2 기능을 열었을 때의 동작
 
 기반 프로젝트는 [Even_G2_PlugIn](https://github.com/andy250406/Even_G2_PlugIn) 및 [Even Hub minimal 템플릿](https://github.com/even-realities/evenhub-templates/tree/8cb01354f5ee914c5fab97d06e6d13b28eeb5815/minimal)입니다.
+
+## 삼성 헬스 직접 연동과 개발 빌드
+
+[삼성 헬스 Data SDK](https://developer.samsung.com/health/data/overview.html)에서 받은 `samsung-health-data-api-1.1.0.aar`를 `android/app/libs/`에 넣고 Android 보조 앱을 빌드합니다. 이 파일은 저장소에 포함하지 않습니다. SDK가 없는 빌드에서는 삼성 헬스 직접 연동을 사용할 수 없습니다. 테스트 기기 또는 배포용 앱은 삼성의 SDK 접근 승인 요건을 충족해야 합니다.
+
+위 0.5.4 APK에는 직접 연동 기능이 포함되어 있습니다. 개발용 APK에서 삼성 헬스 오류 2003이 표시되면 테스트 기기의 삼성 헬스 데이터 읽기 개발자 모드가 필요합니다.
+
+보조 앱에서 걸음수 출처를 **Samsung Health**로 변경하고 연결합니다. 심박수는 별도로 읽기를 허용합니다. 삼성 헬스의 오늘 걸음수 집계와 최신 저장 심박수를 읽습니다. 워치가 삼성 헬스에 데이터를 공유한 뒤 갱신되며, 안경이 연결된 동안 약 5초 간격으로 심박수를 조회합니다. HUD는 측정 시각이 10분 이내인 가장 최신 심박수를 표시합니다. 10분 이내에 해당하는 기록이 없거나 읽기 권한이 없으면 `— bpm`을 표시합니다. 플러그인 **건강 지표**에서 **걸음수만**, **걸음수 + 심박수**, **심박수만** 중 선택할 수 있습니다.

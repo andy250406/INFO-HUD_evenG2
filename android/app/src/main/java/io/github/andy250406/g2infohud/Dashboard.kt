@@ -85,7 +85,9 @@ internal class Dashboard(context: Context) : LinearLayout(context) {
     private val status = section(R.string.sync_title)
     private val health = status.label(15f, teal, true)
     private val steps = status.label(24f, ink, true)
+    val stepSource = status.action()
     val healthToggle = status.action(true)
+    val samsungPulse = status.action()
     private val weather = status.label(15f, teal, true).apply { setPadding(0, dp(12), 0, dp(3)) }
     private val place = status.label()
     private val updated = status.label()
@@ -118,13 +120,33 @@ internal class Dashboard(context: Context) : LinearLayout(context) {
         visibility = if (value.isBlank()) View.GONE else View.VISIBLE
     }
 
-    fun update(enabled: Boolean, result: StepService.Snapshot, notice: Int?, now: Long) {
+    fun update(enabled: Boolean, result: StepService.Snapshot, notice: Int?, samsungProblem: SamsungProblem?, now: Long) {
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val count = result.count?.takeIf { result.day == today }
-        health.display(context.getString(notice ?: result.state.label))
+        val samsung = StepService.usesSamsung(context)
+        val statusLabel = if (samsung) when (result.state) {
+            StepService.State.OK -> R.string.samsung_connected
+            StepService.State.STOPPED -> R.string.samsung_stopped
+            StepService.State.CONNECTING -> R.string.samsung_connect
+            StepService.State.NO_DATA -> R.string.samsung_no_steps
+            StepService.State.UNAVAILABLE -> R.string.samsung_sdk_missing
+            StepService.State.PERMISSION_REQUIRED -> R.string.samsung_permission
+            else -> R.string.samsung_error
+        } else result.state.label
+        val issue = if (samsung) samsungProblem ?: result.samsungProblem else null
+        health.display(issue?.text(context) ?: context.getString(notice ?: statusLabel))
+        stepSource.display(context.getString(R.string.step_source_value, if (samsung) "Samsung Health" else "Health Connect"))
+        samsungPulse.display(if (samsung && enabled) context.getString(
+            if (StepService.pulseEnabled(context)) R.string.samsung_pulse_off else R.string.samsung_pulse_on
+        ) else "")
         steps.display(context.getString(R.string.steps_today, count?.let { number.format(it) } ?: "—"))
-        healthToggle.display(context.getString(if (enabled) R.string.stop_health else R.string.connect_health))
+        healthToggle.display(context.getString(when {
+            samsung && enabled -> R.string.samsung_stop
+            samsung -> R.string.samsung_connect
+            enabled -> R.string.stop_health
+            else -> R.string.connect_health
+        }))
         val data = WeatherSync.dashboard(context, now)
         weather.display(context.getString(data.status))
         place.display(data.place?.let { context.getString(R.string.weather_place, it) }.orEmpty())

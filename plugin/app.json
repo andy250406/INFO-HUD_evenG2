@@ -2,13 +2,13 @@
   "package_id": "io.github.andy250406.g2infohud",
   "edition": "202601",
   "name": "G2 Info HUD",
-  "version": "0.8.1",
+  "version": "0.8.3",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
-      "desc": "Read steps, playback metadata, and cached weather from the local Android companion.",
+      "desc": "Read steps, optional heart rate, playback metadata, and cached weather from the local Android companion.",
       "whitelist": ["http://127.0.0.1:8765"]
     }
   ],

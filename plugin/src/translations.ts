@@ -1,6 +1,7 @@
 import type { Language } from './display-format'
 
 const ko = {
+  metrics: '건강 지표', stepsOnly: '걸음수만', stepsAndPulse: '걸음수 + 심박수', pulseOnly: '심박수만', pulse: '심박수', samsungSteps: '삼성 헬스 걸음수 연동됨', checkSamsung: '보조 앱에서 삼성 헬스 연결 상태를 확인하세요.',
   now: '현재', forecast: '시간별 예보', forecastText: '시간별 예보 글씨', forecastMissing: '시간별 예보 없음', forecastUpgrade: '보조 앱 업데이트 필요',
   automatic: '자동', settings: 'HUD 설정', sizes: '항목별 크기', dateParts: '날짜 표시 항목',
   dateStyle: '날짜 표기 형식', timeStyle: '시간 표기 형식',
@@ -36,6 +37,7 @@ type Messages = Record<Message, string>
 export const messages: Record<Language, Messages> = {
   ko,
   en: {
+    metrics: 'Health metrics', stepsOnly: 'Steps only', stepsAndPulse: 'Steps and heart rate', pulseOnly: 'Heart rate only', pulse: 'Heart rate', samsungSteps: 'Samsung Health steps connected.', checkSamsung: 'Check the Samsung Health connection in the companion app.',
     now: 'Now', forecast: 'Hourly forecast', forecastText: 'Hourly forecast text', forecastMissing: 'No hourly forecast', forecastUpgrade: 'Update the companion app',
     automatic: 'Automatic', settings: 'HUD settings', sizes: 'Item sizes', dateParts: 'Date fields',
     dateStyle: 'Date notation', timeStyle: 'Time format',
@@ -65,6 +67,7 @@ export const messages: Record<Language, Messages> = {
     waitingCompanion: 'Waiting for the companion. Check that HUD sync is on.',
   },
   ja: {
+    metrics: '健康指標', stepsOnly: '歩数のみ', stepsAndPulse: '歩数と心拍数', pulseOnly: '心拍数のみ', pulse: '心拍数', samsungSteps: 'Samsung Health の歩数と連携済み', checkSamsung: 'コンパニオンアプリで Samsung Health の接続を確認してください。',
     now: '現在', forecast: '時間別の予報', forecastText: '時間別予報の文字', forecastMissing: '時間別の予報なし', forecastUpgrade: '連携アプリを更新してください',
     automatic: '自動', settings: 'HUD設定', sizes: '項目のサイズ', dateParts: '日付の表示項目',
     dateStyle: '日付の表記', timeStyle: '時刻の表記',

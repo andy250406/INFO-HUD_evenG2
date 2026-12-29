@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var dashboard: Dashboard
     private var notice: Int? = null
+    private var samsungProblem: SamsungProblem? = null
+    private var samsungRequestInProgress = false
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.localized(base))
 
@@ -65,7 +67,7 @@ class MainActivity : ComponentActivity() {
             StepService.snapshot.state == StepService.State.STOPPED -> StepService.Snapshot(StepService.State.CONNECTING)
             else -> StepService.snapshot
         }
-        dashboard.update(enabled, result, notice, System.currentTimeMillis())
+        dashboard.update(enabled, result, notice, samsungProblem, System.currentTimeMillis())
     }
 
     private val updateStatus = object : Runnable {
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        StepService.prepareSamsungRuntimeUpgrade(this)
         StepService.clearLegacyCounter(this)
         dashboard = Dashboard(this)
         dashboard.applyInsets(0, 0, 0, 0)
@@ -94,11 +97,35 @@ class MainActivity : ComponentActivity() {
         dashboard.language.setOnClickListener { chooseLanguage() }
         dashboard.healthToggle.setOnClickListener {
             notice = null
+            if (samsungRequestInProgress) return@setOnClickListener
+            samsungProblem = null
             if (StepService.enabled(this)) {
                 StepService.setEnabled(this, false)
                 if (WeatherSync.enabled(this)) connectService() else stopService(Intent(this, StepService::class.java))
-            } else requestAccess()
+            } else if (StepService.usesSamsung(this)) requestSamsungAccess(pulse = false)
+            else requestAccess()
             render()
+        }
+        dashboard.stepSource.setOnClickListener {
+            if (samsungRequestInProgress) return@setOnClickListener
+            val previous = if (StepService.usesSamsung(this)) 1 else 0
+            AlertDialog.Builder(this).setTitle(R.string.step_source)
+                .setSingleChoiceItems(arrayOf("Health Connect", "Samsung Health"), previous) { dialog, selected ->
+                    dialog.dismiss()
+                    if (selected == previous) return@setSingleChoiceItems
+                    notice = null
+                    samsungProblem = null
+                    StepService.setSource(this, samsung = selected == 1)
+                    if (!WeatherSync.enabled(this)) stopService(Intent(this, StepService::class.java))
+                    render()
+                }.show()
+        }
+        dashboard.samsungPulse.setOnClickListener {
+            if (samsungRequestInProgress) return@setOnClickListener
+            if (StepService.pulseEnabled(this)) {
+                StepService.setPulseEnabled(this, false)
+                render()
+            } else requestSamsungAccess(pulse = true)
         }
         dashboard.healthSettings.setOnClickListener {
             notice = null
@@ -173,6 +200,42 @@ class MainActivity : ComponentActivity() {
             startForegroundService(Intent(this, StepService::class.java))
         } catch (_: IllegalStateException) {
             notice = R.string.service_error
+        }
+    }
+
+    private fun requestSamsungAccess(pulse: Boolean) {
+        notice = null
+        samsungProblem = null
+        if (!SamsungHealth.included) {
+            notice = R.string.samsung_sdk_missing
+            render()
+            return
+        }
+        samsungRequestInProgress = true
+        lifecycleScope.launch {
+            try {
+                if (SamsungHealth.hasAccess(this@MainActivity, pulse) ||
+                    SamsungHealth.requestAccess(this@MainActivity, pulse)) {
+                    notice = null
+                    if (pulse) StepService.setPulseEnabled(this@MainActivity, true)
+                    else StepService.setEnabled(this@MainActivity, true)
+                    connectService()
+                } else {
+                    notice = R.string.samsung_permission
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                samsungProblem = SamsungHealth.problem(error)
+                try {
+                    SamsungHealth.resolve(this@MainActivity, error)
+                } catch (_: Exception) {
+                    // Keep the SDK error visible if Samsung's recovery screen cannot open.
+                }
+            } finally {
+                samsungRequestInProgress = false
+                render()
+            }
         }
     }
 

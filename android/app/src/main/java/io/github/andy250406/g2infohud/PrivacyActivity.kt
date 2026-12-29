@@ -17,6 +17,7 @@ class PrivacyActivity : Activity() {
             textSize = 17f
             text = listOfNotNull(
                 getString(R.string.privacy_health),
+                getString(R.string.privacy_samsung),
                 if (NowPlaying.supported) getString(R.string.music_info) else null,
                 getString(R.string.weather_info),
             ).joinToString("\n\n")

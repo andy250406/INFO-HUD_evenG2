@@ -206,7 +206,7 @@ function fitTrack(context: CanvasRenderingContext2D, track: Track, width: number
 
 export function paintTimeOnly(context: CanvasRenderingContext2D, time: string, size: DisplaySizes['time']) {
   clearPanel(context)
-  text(context, time, topRow, pixels.time[size], '#ffffff')
+  text(context, time, topRow, pixels.time[size], '#d4d4d4')
 }
 
 export function paintClock(
@@ -228,8 +228,13 @@ export function paintSteps(
   clearPanel(context)
   const brightness = isStale ? '#818181' : '#e6e6e6'
   const size = pixels.stepIcon[sizes.stepIcon]
+  paintFootprints(context, context.canvas.width / 2, topRow, size, brightness)
+  text(context, label, bottomRows[sizes.steps], pixels.steps[sizes.steps], brightness)
+}
+
+function paintFootprints(context: CanvasRenderingContext2D, x: number, y: number, size: number, brightness: string) {
   context.save()
-  context.translate(context.canvas.width / 2, topRow)
+  context.translate(x, y)
   context.scale(size / 32, size / 32)
   context.fillStyle = brightness
   context.beginPath()
@@ -237,5 +242,44 @@ export function paintSteps(
   context.ellipse(6, -3, 4.5, 7.5, .25, 0, 2 * Math.PI)
   context.fill()
   context.restore()
-  text(context, label, bottomRows[sizes.steps], pixels.steps[sizes.steps], brightness)
+}
+
+export function paintPulse(
+  context: CanvasRenderingContext2D, pulseLabel: string, stepsLabel: string | undefined, staleSteps: boolean,
+  sizes: Pick<DisplaySizes, 'stepIcon' | 'steps'>,
+) {
+  clearPanel(context)
+  const iconSize = pixels.stepIcon[sizes.stepIcon]
+  const textSize = pixels.steps[sizes.steps]
+  const together = stepsLabel !== undefined
+  const heartY = together ? bottomRows[sizes.steps] : topRow
+  const heartX = together ? 15 : context.canvas.width / 2
+  if (together) {
+    const brightness = staleSteps ? '#818181' : '#e6e6e6'
+    paintFootprints(context, 15, topRow, Math.min(iconSize, 23), brightness)
+    font(context, textSize)
+    context.fillStyle = brightness
+    context.fillText(stepsLabel, 66, topRow, 78)
+  }
+  context.save()
+  context.translate(heartX, heartY)
+  const scale = (together ? Math.min(iconSize, 23) : iconSize) / 32
+  context.scale(scale, scale)
+  context.fillStyle = '#e6e6e6'
+  context.beginPath()
+  context.moveTo(0, 11)
+  context.bezierCurveTo(-3, 8, -13, 1, -13, -5)
+  context.bezierCurveTo(-13, -12, -4, -15, 0, -8)
+  context.bezierCurveTo(4, -15, 13, -12, 13, -5)
+  context.bezierCurveTo(13, 1, 3, 8, 0, 11)
+  context.fill()
+  context.restore()
+  const label = pulseLabel + ' bpm'
+  if (together) {
+    font(context, Math.min(textSize, 21))
+    context.fillStyle = '#e6e6e6'
+    context.fillText(label, 66, heartY, 78)
+  } else {
+    text(context, label, bottomRows[sizes.steps], textSize)
+  }
 }

@@ -3,13 +3,13 @@ import {
   ImageRawDataUpdate, ImageRawDataUpdateResult, OsEventTypeList, TextContainerProperty, waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
 import {
-  clearPanel, makeCanvas, paintClock, paintForecast, paintSteps, paintTimeOnly, paintWeather, panels, weatherKind,
+  clearPanel, makeCanvas, paintClock, paintForecast, paintPulse, paintSteps, paintTimeOnly, paintWeather, panels, weatherKind,
   type PanelName, type Track,
 } from './hud'
 import { forecastRows, parseForecast, sampleForecast, type ForecastHour } from './forecast'
 import { defaultSizes, isSize, parseSizes, sizeItems, sizeOptions } from './display-settings'
 import {
-  dateParts, dateStyles, defaultFormat, effectiveTimeStyle, formatDate, formatTime, languages, locale,
+  dateParts, dateStyles, defaultFormat, effectiveTimeStyle, formatDate, formatTime, languages, locale, metricModes,
   parseFormat, resolveLanguage, setFormatField, timeStyles, type FormatSettings, type Language,
 } from './display-format'
 import { messages, type Message } from './translations'
@@ -30,6 +30,7 @@ const canvases = {
 type Bridge = Awaited<ReturnType<typeof waitForEvenAppBridge>>
 type Weather = { temperature: number; code: number; validUntil: number }
 
+const pulseMaxAgeMs = 10 * 60_000
 const stepKey = 'g2.hud.pairing'
 const sizeKey = 'g2.hud.sizes'
 const formatKey = 'g2.hud.format'
@@ -51,6 +52,7 @@ const sent = new Map<PanelName, string>()
 let pairing = localRead(stepKey) ?? ''
 let weather: Weather | undefined
 let steps: { count: number; day: string; updatedAt: number; receivedAt: number; current: boolean } | undefined
+let pulse: { bpm: number; measuredAt: number } | undefined
 let media: { track: Track; receivedAt: number } | undefined
 let polling = false
 let sizes = parseSizes(localRead(sizeKey)) ?? { ...defaultSizes }
@@ -148,8 +150,9 @@ const formatInputs = [
   { item: 'dateParts', choices: dateParts },
   { item: 'dateStyle', choices: dateStyles },
   { item: 'timeStyle', choices: timeStyles },
+  { item: 'metrics', choices: metricModes },
 ].map(({ item, choices }) => {
-  const key = item as 'dateParts' | 'dateStyle' | 'timeStyle'
+  const key = item as 'dateParts' | 'dateStyle' | 'timeStyle' | 'metrics'
   const { label, select } = makeField(formatGrid, `hud-format-${key}`)
   select.addEventListener('change', () => {
     if (!setFormatField(formatting, key, select.value)) return
@@ -200,6 +203,7 @@ function refreshSettingsUI() {
     label.textContent = translate(key)
     const options = key === 'timeStyle' && language === 'en' ? ['h24', 'h12', 'h12Plain'] as const : choices
     select.replaceChildren(...options.map(choice => {
+      if (key === 'metrics') return new Option(translate(choice), choice)
       const selection = { ...formatting }
       setFormatField(selection, key, choice)
       const example = key === 'timeStyle' ? formatTime(sample, selection) : formatDate(sample, selection)
@@ -323,11 +327,19 @@ function render() {
     () => paintWeather(canvases.weather, conditions, sizes))
   paint('clock', JSON.stringify([track ?? date, time, sizes.date, sizes.time]),
     () => paintClock(canvases.clock, date, time, track, sizes))
-  paint('steps', JSON.stringify([stepsLabel, stale, sizes.stepIcon, sizes.steps]),
-    () => paintSteps(canvases.steps, stepsLabel, stale, sizes))
+  const metrics = formatting.metrics
+  const pulseLabel = demo ? '72' : pulse && now.getTime() - pulse.measuredAt <= pulseMaxAgeMs ? String(pulse.bpm) : '—'
+  const visibleSteps = metrics === 'pulseOnly' ? undefined : stepsLabel
+  const visiblePulse = metrics === 'stepsOnly' ? undefined : pulseLabel
+  paint('steps', JSON.stringify([visibleSteps, visiblePulse, stale, sizes.stepIcon, sizes.steps]), () => {
+    if (visiblePulse === undefined) paintSteps(canvases.steps, stepsLabel, stale, sizes)
+    else paintPulse(canvases.steps, visiblePulse, visibleSteps, stale, sizes)
+  })
   const header = track ? [track.title, track.artist].filter(Boolean).join(' - ') : date
   const degrees = conditions ? Math.round(conditions.temperature) + '°C' : translate('unavailable')
-  preview.ariaLabel = `${header} ${time}, ${translate('weather')} ${translate(weatherKind(conditions?.code) ?? 'unavailable')}, ${translate('temperature')} ${degrees}, ${translate('steps')} ${stepsLabel}${forecastLabel}`
+  const stepLabel = visibleSteps === undefined ? '' : `, ${translate('steps')} ${visibleSteps}`
+  const heartLabel = visiblePulse === undefined ? '' : `, ${translate('pulse')} ${visiblePulse} bpm`
+  preview.ariaLabel = `${header} ${time}, ${translate('weather')} ${translate(weatherKind(conditions?.code) ?? 'unavailable')}, ${translate('temperature')} ${degrees}${stepLabel}${heartLabel}${forecastLabel}`
   renderMessages()
   void pushToGlasses()
 }
@@ -351,6 +363,7 @@ async function receiveSteps() {
     if (pairing !== currentCode) return
     if (response.status === 401) {
       steps = undefined
+      pulse = undefined
       media = undefined
       weather = undefined
       forecast = undefined
@@ -361,8 +374,10 @@ async function receiveSteps() {
     if (!response.ok) throw new Error(`Step service status ${response.status}`)
     const data = await response.json()
     if (pairing !== currentCode) return
-    if (data?.source !== 'health-connect') {
+    const samsung = data?.source === 'samsung-health'
+    if (!samsung && data?.source !== 'health-connect') {
       steps = undefined
+      pulse = undefined
       media = undefined
       weather = undefined
       forecast = undefined
@@ -372,6 +387,10 @@ async function receiveSteps() {
     }
     const now = new Date()
     const day = dayOf(now)
+    const heart = data.heartRate
+    pulse = samsung && Number.isInteger(heart?.bpm) && heart.bpm > 0 && heart.bpm <= 300 &&
+      Number.isSafeInteger(heart.measuredAt) && heart.measuredAt > 0 && heart.measuredAt <= now.getTime()
+      ? { bpm: heart.bpm, measuredAt: heart.measuredAt } : undefined
     forecast = data.weatherEnabled && Array.isArray(data.forecast)
       ? parseForecast(data.forecast, now.getTime()) : undefined
     const cached = data.weather
@@ -394,6 +413,10 @@ async function receiveSteps() {
     steps = data.day === day && hasCount && hasTimestamp
       ? { count: data.count, day, updatedAt: data.updatedAt, receivedAt: now.getTime(), current: data.status === 'ok' }
       : undefined
+    if (samsung) {
+      stepMessage = data.status === 'ok' ? 'samsungSteps' : 'checkSamsung'
+      return
+    }
     switch (data.status) {
       case 'ok':
         stepMessage = steps ? 'todaySteps' : 'waitingSteps'
@@ -436,6 +459,7 @@ document.querySelector<HTMLFormElement>('#pairing')!.addEventListener('submit', 
     pairing = value
     codeInput.value = ''
     steps = undefined
+    pulse = undefined
     media = undefined
     weather = undefined
     forecast = undefined

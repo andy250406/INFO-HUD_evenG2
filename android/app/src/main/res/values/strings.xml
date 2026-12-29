@@ -58,4 +58,24 @@
     <string name="notify_steps">Sharing step totals with your HUD.</string>
     <string name="notify_weather">Sharing cached weather with your HUD.</string>
     <string name="privacy_health">G2 Info HUD reads today’s step total from Health Connect. Background access lets it refresh while you use Even. Steps are shared only with the paired plugin on this phone. Stop syncing in the app or revoke access in Health Connect.</string>
+    <string name="step_source">Step source</string>
+    <string name="step_source_value">Step source · %1$s</string>
+    <string name="samsung_connect">Connect Samsung Health</string>
+    <string name="samsung_stop">Stop Samsung Health sync</string>
+    <string name="samsung_connected">Samsung Health connected</string>
+    <string name="samsung_stopped">Samsung Health sync off</string>
+    <string name="samsung_no_steps">No steps in Samsung Health today.</string>
+    <string name="samsung_sdk_missing">This build does not include the Samsung Health Data SDK.</string>
+    <string name="samsung_permission">Allow reading the requested data in Samsung Health.</string>
+    <string name="samsung_error">Check the Samsung Health installation and access permissions.</string>
+    <string name="samsung_pulse_on">Allow Samsung Health heart rate</string>
+    <string name="samsung_pulse_off">Stop sharing heart rate</string>
+    <string name="privacy_samsung">With permission, the app reads today’s step total and the latest saved heart rate from Samsung Health. It shares them with the paired HUD over this phone’s local connection.</string>
+    <string name="samsung_error_code">%1$s (Samsung Health error %2$d)</string>
+    <string name="samsung_sdk_access_denied">Samsung Health denied SDK access. This test build requires Developer Mode for Data Read or Samsung app approval.</string>
+    <string name="samsung_not_installed">Install Samsung Health and open it once.</string>
+    <string name="samsung_update_required">Update Samsung Health to the latest version.</string>
+    <string name="samsung_open_app">Open Samsung Health and complete its setup, then retry.</string>
+    <string name="samsung_account_restricted">This Samsung Health account cannot share data with this app.</string>
+    <string name="samsung_timeout">Samsung Health took too long to respond. Open it and check the connection again.</string>
 </resources>

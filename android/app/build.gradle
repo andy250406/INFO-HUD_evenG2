@@ -3,7 +3,10 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '2.0.21'
 }
 
+def samsungSdk = file('libs/samsung-health-data-api-1.1.0.aar')
+
 android {
+    sourceSets.main.java.srcDir(samsungSdk.isFile() ? 'src/withSamsung/java' : 'src/withoutSamsung/java')
     namespace 'io.github.andy250406.g2infohud'
     compileSdk 36
 
@@ -11,8 +14,8 @@ android {
         applicationId 'io.github.andy250406.g2infohud'
         minSdk 29
         targetSdk 35
-        versionCode 6
-        versionName '0.5.0'
+        versionCode 10
+        versionName '0.5.4'
     }
 
     bundle { language { enableSplit = false } }
@@ -38,6 +41,12 @@ kotlin {
 }
 
 dependencies {
+    if (samsungSdk.isFile()) {
+        implementation files(samsungSdk)
+        implementation 'com.google.code.gson:gson:2.11.0'
+        // The local AAR has no POM to bring in the runtime for its response parcelers.
+        implementation 'org.jetbrains.kotlin:kotlin-parcelize-runtime:2.0.21'
+    }
     implementation 'androidx.activity:activity-ktx:1.10.1'
     implementation 'androidx.fragment:fragment:1.8.6'
     implementation 'androidx.work:work-runtime-ktx:2.10.1'

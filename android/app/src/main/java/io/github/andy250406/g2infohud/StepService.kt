@@ -13,6 +13,8 @@ import android.os.SystemClock
 import android.health.connect.HealthConnectException
 import androidx.health.connect.client.HealthConnectClient
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ class StepService : Service() {
     private val refresh = Channel<Unit>(Channel.CONFLATED)
     private var server: StepServer? = null
     @Volatile private var hudLastSeen: Long? = null
+    @Volatile private var samsungPulse: SamsungReading? = null
     @Volatile private var nowPlaying: NowPlaying? = null
 
     private fun hudConnected(now: Long) = hudLastSeen?.let { now - it < 5_000L } == true
@@ -42,10 +45,16 @@ class StepService : Service() {
         val wasConnected = hudConnected(now)
         hudLastSeen = now
         if (!wasConnected) refresh.trySend(Unit)
-        val steps = if (enabled(this)) snapshot else Snapshot(State.STOPPED)
+        val samsung = usesSamsung(this)
+        val steps = snapshot.takeIf { enabled(this) && it.samsung == samsung }
+            ?: Snapshot(if (enabled(this)) State.CONNECTING else State.STOPPED, samsung = samsung)
         val currentTime = System.currentTimeMillis()
         val hours = WeatherSync.hudHours(this, currentTime)
+        val pulse = samsungPulse.takeIf { samsung && enabled(this) && pulseEnabled(this) }
         return steps.json(nowPlaying)
+            .put("heartRate", pulse?.let {
+                JSONObject().put("bpm", it.bpm).put("measuredAt", it.measuredAt)
+            } ?: JSONObject.NULL)
             .put("weatherEnabled", WeatherSync.enabled(this))
             .put("weather", activeWeatherHour(hours, currentTime)?.json() ?: JSONObject.NULL)
             .put("forecast", JSONArray(hours.map { it.json() }))
@@ -53,6 +62,7 @@ class StepService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        prepareSamsungRuntimeUpgrade(this)
         if (intent?.action == STOP) {
             setEnabled(this, false)
         }
@@ -77,6 +87,7 @@ class StepService : Service() {
             }
         }).also(Thread::start)
         scope.launch { syncWhileEnabled() }
+        if (SamsungHealth.included) scope.launch { syncPulse() }
         if (NowPlaying.supported) scope.launch {
             while (isActive) {
                 nowPlaying = if (hudConnected(SystemClock.elapsedRealtime())) NowPlaying.read(this@StepService) else null
@@ -90,17 +101,26 @@ class StepService : Service() {
         var lastRead: Long? = null
         var retryAt = 0L
         var failures = 0
+        var previousSamsung = usesSamsung(this)
         while (scope.isActive) {
+            val samsung = usesSamsung(this)
+            if (samsung != previousSamsung) {
+                previousSamsung = samsung
+                lastRead = null
+                retryAt = 0
+                failures = 0
+            }
             val now = SystemClock.elapsedRealtime()
             val connected = hudConnected(now)
             val faster = connected && when (snapshot.state) {
                 State.OK, State.NO_DATA, State.CONNECTING -> true
                 else -> false
             }
-            val interval = if (faster) 1_000L else 15_000L
+            val interval = if (faster) (if (samsung) 5_000L else 1_000L) else 15_000L
             if (enabled(this) && (connected || appVisible) && now >= retryAt && (lastRead?.let { now - it >= interval } != false)) {
                 lastRead = now
-                syncOnce()
+                val reading = if (samsung) readSamsungSteps() else readHealthConnectSteps()
+                if (usesSamsung(this) == samsung) snapshot = reading
                 if (snapshot.state == State.RETRYING || snapshot.state == State.RATE_LIMITED) {
                     failures = (failures + 1).coerceAtMost(5)
                     val minimum = if (snapshot.state == State.RATE_LIMITED) 60_000L else 5_000L
@@ -118,12 +138,11 @@ class StepService : Service() {
         }
     }
 
-    private suspend fun syncOnce() {
+    private suspend fun readHealthConnectSteps(): Snapshot {
         if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
-            snapshot = Snapshot(State.UNAVAILABLE)
-            return
+            return Snapshot(State.UNAVAILABLE)
         }
-        try {
+        return try {
             val result = withTimeoutOrNull(12_000L) {
                 val client = HealthConnectClient.getOrCreate(this@StepService)
                 val grants = client.permissionController.getGrantedPermissions()
@@ -132,20 +151,64 @@ class StepService : Service() {
                 }
                 val canReadInBackground = HealthSteps.supportsBackground(client) && HealthSteps.readInBackground in grants
                 if (!appVisible && !canReadInBackground) {
-                    return@withTimeoutOrNull snapshot.copy(state = State.FOREGROUND_REQUIRED)
+                    return@withTimeoutOrNull snapshot.takeUnless { it.samsung }?.copy(state = State.FOREGROUND_REQUIRED) ?: Snapshot(State.FOREGROUND_REQUIRED)
                 }
                 val (day, count) = HealthSteps.readToday(client, Clock.systemDefaultZone())
                 Snapshot(if (count != null) State.OK else State.NO_DATA, day, count, System.currentTimeMillis())
             }
-            snapshot = result ?: snapshot.copy(state = State.RETRYING)
+            result ?: healthRetry(State.RETRYING)
         } catch (error: CancellationException) {
             throw error
         } catch (error: SecurityException) {
-            snapshot = Snapshot(State.PERMISSION_REQUIRED)
+            Snapshot(State.PERMISSION_REQUIRED)
         } catch (error: Exception) {
             val rateLimited = Build.VERSION.SDK_INT >= 34 &&
                 ((error.cause ?: error) as? HealthConnectException)?.errorCode == HealthConnectException.ERROR_RATE_LIMIT_EXCEEDED
-            snapshot = snapshot.copy(state = if (rateLimited) State.RATE_LIMITED else State.RETRYING)
+            healthRetry(if (rateLimited) State.RATE_LIMITED else State.RETRYING)
+        }
+    }
+
+    private fun healthRetry(state: State) = snapshot.takeUnless { it.samsung }?.copy(state = state) ?: Snapshot(state)
+
+    private suspend fun readSamsungSteps(): Snapshot {
+        if (!SamsungHealth.included) return Snapshot(State.UNAVAILABLE, samsung = true)
+        return try {
+            withTimeoutOrNull(8_000L) {
+                if (!SamsungHealth.hasAccess(this@StepService, pulse = false)) {
+                    return@withTimeoutOrNull Snapshot(State.PERMISSION_REQUIRED, samsung = true)
+                }
+                val end = LocalDateTime.now()
+                val day = end.toLocalDate()
+                val count = SamsungHealth.readSteps(this@StepService, day.atStartOfDay(), end)
+                Snapshot(if (count != null) State.OK else State.NO_DATA, day, count,
+                    System.currentTimeMillis(), samsung = true)
+            } ?: Snapshot(State.RETRYING, samsung = true,
+                samsungProblem = SamsungProblem(R.string.samsung_timeout))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Snapshot(State.RETRYING, samsung = true,
+                samsungProblem = SamsungHealth.problem(error))
+        }
+    }
+
+    private suspend fun syncPulse() {
+        while (scope.isActive) {
+            samsungPulse = if (usesSamsung(this) && pulseEnabled(this) && enabled(this)
+                && hudConnected(SystemClock.elapsedRealtime())) {
+                try {
+                    withTimeoutOrNull(4_000L) {
+                        if (SamsungHealth.hasAccess(this@StepService, pulse = true)) {
+                            SamsungHealth.readPulse(this@StepService, Instant.now())
+                        } else null
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+            delay(5_000L)
         }
     }
 
@@ -163,7 +226,7 @@ class StepService : Service() {
             .setContentIntent(open)
             .apply {
                 if (enabled(this@StepService)) {
-                    addAction(Notification.Action.Builder(null, ui.getString(R.string.stop_health), stop).build())
+                    addAction(Notification.Action.Builder(null, ui.getString(if (usesSamsung(this@StepService)) R.string.samsung_stop else R.string.stop_health), stop).build())
                 }
             }
             .setOngoing(true)
@@ -199,12 +262,14 @@ class StepService : Service() {
         val day: LocalDate = LocalDate.now(),
         val count: Long? = null,
         val updatedAt: Long? = null,
+        val samsung: Boolean = false,
+        val samsungProblem: SamsungProblem? = null,
     ) {
         fun json(track: NowPlaying?): JSONObject {
             val today = LocalDate.now()
             val currentDay = day == today
             return JSONObject()
-                .put("source", "health-connect")
+                .put("source", if (samsung) "samsung-health" else "health-connect")
                 .put("status", if (currentDay) state.value else State.CONNECTING.value)
                 .put("day", today.toString())
                 .put("count", count?.takeIf { currentDay } ?: JSONObject.NULL)
@@ -228,6 +293,31 @@ class StepService : Service() {
 
         internal fun setEnabled(context: Context, enabled: Boolean) {
             preferences(context).edit().putBoolean("health_sync", enabled).apply()
+        }
+
+        @Synchronized
+        internal fun prepareSamsungRuntimeUpgrade(context: Context) {
+            val prefs = preferences(context)
+            if (prefs.getBoolean("samsung_parcelize_runtime_ready", false)) return
+
+            // Let users restart Samsung sync explicitly after upgrading from a crashing build.
+            prefs.edit().apply {
+                if (usesSamsung(context)) putBoolean("health_sync", false)
+                putBoolean("samsung_parcelize_runtime_ready", true)
+            }.apply()
+        }
+
+        internal fun usesSamsung(context: Context) = preferences(context).getBoolean("samsung_steps", false)
+
+        internal fun setSource(context: Context, samsung: Boolean) {
+            snapshot = Snapshot(State.STOPPED, samsung = samsung)
+            preferences(context).edit().putBoolean("samsung_steps", samsung).putBoolean("health_sync", false).apply()
+        }
+
+        internal fun pulseEnabled(context: Context) = preferences(context).getBoolean("samsung_pulse", false)
+
+        internal fun setPulseEnabled(context: Context, enabled: Boolean) {
+            preferences(context).edit().putBoolean("samsung_pulse", enabled).apply()
         }
 
         @Synchronized internal fun pairingCode(context: Context): String {
