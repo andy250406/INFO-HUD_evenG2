@@ -1,0 +1,3 @@
+f942be1a2fc5d056778ca648a5b4900f265ebe8c40e07fb3c5da526836617f4e  even-g2-info-hud-0.8.1.ehpk
+023344c5149c4973ccca8f7c24faff1bfb9ecb3942bd7aed98b14e2951b03eb9  g2-info-hud-android-0.5.0-basic.apk
+a926342fbe1479e98f4ca11662c4ebf375bc31345d8d6b46875a28a93182890f  g2-info-hud-android-0.5.0-debug.apk
