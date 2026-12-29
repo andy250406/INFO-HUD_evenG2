@@ -1,3 +1,4 @@
+import type { ForecastRow } from './forecast'
 import type { DisplaySizes } from './display-settings'
 
 const viewportWidth = 576
@@ -9,6 +10,7 @@ export const panels = {
   weather: { containerID: 1, containerName: 'weather', xPosition: 12, yPosition: 12, width: 108, height: 66 },
   clock: { containerID: 2, containerName: 'clock', xPosition: 144, yPosition: 12, width: viewportWidth / 2, height: 66 },
   steps: { containerID: 3, containerName: 'steps', xPosition: 456, yPosition: 12, width: 108, height: 66 },
+  forecast: { containerID: 5, containerName: 'forecast', xPosition: 144, yPosition: 104, width: 288, height: 144 },
 } as const
 
 export type PanelName = keyof typeof panels
@@ -21,6 +23,7 @@ const pixels = {
   stepIcon: [14, 19, 24, 32],
   weatherIcon: [16, 21, 26, 32],
   temperature: [13, 16, 20, 26],
+  forecastText: [12, 14, 16, 19],
 } as const
 
 const weatherCodes = {
@@ -53,7 +56,7 @@ export function makeCanvas(name: PanelName, preview: HTMLElement) {
   return context
 }
 
-function clear(context: CanvasRenderingContext2D) {
+export function clearPanel(context: CanvasRenderingContext2D) {
   context.fillStyle = '#000'
   context.fillRect(0, 0, context.canvas.width, context.canvas.height)
   context.textAlign = 'center'
@@ -93,9 +96,12 @@ function cloud(context: CanvasRenderingContext2D, x: number, y: number) {
   context.stroke()
 }
 
-function weatherSymbol(context: CanvasRenderingContext2D, kind: WeatherKind | undefined, size: number) {
+function weatherSymbol(
+  context: CanvasRenderingContext2D, kind: WeatherKind | undefined, size: number,
+  centerX = context.canvas.width / 2, centerY = topRow,
+) {
   context.save()
-  context.translate((context.canvas.width - size) / 2, topRow - size / 2)
+  context.translate(centerX - size / 2, centerY - size / 2)
   context.scale(size / 32, size / 32)
   context.lineWidth = 1.9
   context.lineCap = 'round'
@@ -138,12 +144,36 @@ function weatherSymbol(context: CanvasRenderingContext2D, kind: WeatherKind | un
   context.restore()
 }
 
+export function paintForecast(
+  context: CanvasRenderingContext2D, rows: ForecastRow[], empty: string, size: DisplaySizes['forecastText'],
+) {
+  const fontSize = pixels.forecastText[size]
+  clearPanel(context)
+  if (!rows.length) {
+    text(context, empty, context.canvas.height / 2, fontSize)
+    return
+  }
+  const first = (context.canvas.height - 24 * (rows.length - 1)) / 2
+  font(context, fontSize)
+  rows.forEach((row, index) => {
+    const y = first + 24 * index
+    context.fillStyle = row.current ? '#fff' : '#d4d4d4'
+    context.textAlign = 'center'
+    context.fillText(row.time, 30, y, 56)
+    weatherSymbol(context, weatherKind(row.code), 21, 78, y)
+    context.textAlign = 'right'
+    context.fillText(row.degrees, 146, y, 50)
+    context.fillText(row.chance, 206, y, 50)
+    context.fillText(row.amount, 286, y, 70)
+  })
+}
+
 export function paintWeather(
   context: CanvasRenderingContext2D,
   weather: { temperature: number; code: number } | undefined,
   sizes: Pick<DisplaySizes, 'weatherIcon' | 'temperature'>,
 ) {
-  clear(context)
+  clearPanel(context)
   weatherSymbol(context, weatherKind(weather?.code), pixels.weatherIcon[sizes.weatherIcon])
   text(context, weather ? `${Math.round(weather.temperature)}°C` : '—°C', bottomRows[sizes.temperature], pixels.temperature[sizes.temperature])
 }
@@ -174,11 +204,16 @@ function fitTrack(context: CanvasRenderingContext2D, track: Track, width: number
   return title + separator + artist
 }
 
+export function paintTimeOnly(context: CanvasRenderingContext2D, time: string, size: DisplaySizes['time']) {
+  clearPanel(context)
+  text(context, time, topRow, pixels.time[size], '#ffffff')
+}
+
 export function paintClock(
   context: CanvasRenderingContext2D, date: string, time: string, track: Track | undefined,
   sizes: Pick<DisplaySizes, 'date' | 'time'>,
 ) {
-  clear(context)
+  clearPanel(context)
   const size = pixels.date[sizes.date]
   font(context, size)
   const header = track ? fitTrack(context, track, context.canvas.width - 8) : date
@@ -190,7 +225,7 @@ export function paintSteps(
   context: CanvasRenderingContext2D, label: string, isStale: boolean,
   sizes: Pick<DisplaySizes, 'stepIcon' | 'steps'>,
 ) {
-  clear(context)
+  clearPanel(context)
   const brightness = isStale ? '#818181' : '#e6e6e6'
   const size = pixels.stepIcon[sizes.stepIcon]
   context.save()

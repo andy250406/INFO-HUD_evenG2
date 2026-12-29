@@ -16,6 +16,7 @@ internal data class NowPlaying(val title: String, val artist: String?) {
     fun json() = JSONObject().put("title", title).put("artist", artist ?: JSONObject.NULL)
 
     companion object {
+        const val supported = BuildConfig.BUILD_TYPE != "basic"
         fun hasAccess(context: Context): Boolean =
             context.getSystemService(NotificationManager::class.java)
                 .isNotificationListenerAccessGranted(ComponentName(context, HudMediaAccess::class.java))

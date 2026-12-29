@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 class StepService : Service() {
@@ -42,9 +43,12 @@ class StepService : Service() {
         hudLastSeen = now
         if (!wasConnected) refresh.trySend(Unit)
         val steps = if (enabled(this)) snapshot else Snapshot(State.STOPPED)
+        val currentTime = System.currentTimeMillis()
+        val hours = WeatherSync.hudHours(this, currentTime)
         return steps.json(nowPlaying)
             .put("weatherEnabled", WeatherSync.enabled(this))
-            .put("weather", WeatherSync.current(this)?.json() ?: JSONObject.NULL)
+            .put("weather", activeWeatherHour(hours, currentTime)?.json() ?: JSONObject.NULL)
+            .put("forecast", JSONArray(hours.map { it.json() }))
             .toString()
     }
 
@@ -56,13 +60,15 @@ class StepService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        startForeground(1, notification())
         if (running) {
+            if (!enabled(this)) snapshot = Snapshot(State.STOPPED)
+            else if (snapshot.state == State.STOPPED) snapshot = Snapshot(State.CONNECTING)
             refresh.trySend(Unit)
             return START_STICKY
         }
 
-        startForeground(1, notification())
-        snapshot = Snapshot(State.CONNECTING)
+        snapshot = Snapshot(if (enabled(this)) State.CONNECTING else State.STOPPED)
         running = true
         server = StepServer(pairingCode(this), ::hudSnapshot, {
             mainExecutor.execute {
@@ -71,7 +77,7 @@ class StepService : Service() {
             }
         }).also(Thread::start)
         scope.launch { syncWhileEnabled() }
-        scope.launch {
+        if (NowPlaying.supported) scope.launch {
             while (isActive) {
                 nowPlaying = if (hudConnected(SystemClock.elapsedRealtime())) NowPlaying.read(this@StepService) else null
                 delay(1_000L)
@@ -144,17 +150,22 @@ class StepService : Service() {
     }
 
     private fun notification(): Notification {
+        val ui = AppLanguage.localized(this)
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Health Connect 동기화", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, ui.getString(R.string.sync_title), NotificationManager.IMPORTANCE_LOW))
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), flags)
         val stop = PendingIntent.getService(this, 2, Intent(this, StepService::class.java).setAction(STOP), flags)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_sync)
             .setContentTitle("G2 Info HUD")
-            .setContentText("걸음수와 캐시된 날씨를 안경에 전달합니다.")
+            .setContentText(ui.getString(if (enabled(this)) R.string.notify_steps else R.string.notify_weather))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "걸음수 동기화 중지", stop).build())
+            .apply {
+                if (enabled(this@StepService)) {
+                    addAction(Notification.Action.Builder(null, ui.getString(R.string.stop_health), stop).build())
+                }
+            }
             .setOngoing(true)
             .build()
     }
@@ -170,17 +181,17 @@ class StepService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    internal enum class State(val value: String, val label: String) {
-        STOPPED("stopped", "동기화가 꺼져 있습니다."),
-        CONNECTING("connecting", "Health Connect의 오늘 기록을 읽는 중입니다."),
-        UNAVAILABLE("unavailable", "이 휴대폰에서 Health Connect를 사용할 수 없습니다."),
-        PERMISSION_REQUIRED("permission_required", "Health Connect에서 걸음수 읽기를 허용하세요."),
-        FOREGROUND_REQUIRED("foreground_required", "Even 앱을 사용하는 동안 갱신하려면 백그라운드 읽기 권한이 필요합니다."),
-        RETRYING("retrying", "Health Connect 연결을 다시 시도합니다."),
-        RATE_LIMITED("rate_limited", "Health Connect의 요청 제한으로 잠시 기다린 뒤 다시 읽습니다."),
-        NO_DATA("no_data", "Health Connect에 오늘 걸음 기록이 없습니다."),
-        OK("ok", "Health Connect 연결됨"),
-        PORT_ERROR("port_error", "휴대폰 내부 연결 포트(8765)를 열 수 없습니다."),
+    internal enum class State(val value: String, val label: Int) {
+        STOPPED("stopped", R.string.health_stopped),
+        CONNECTING("connecting", R.string.health_connecting),
+        UNAVAILABLE("unavailable", R.string.health_unavailable),
+        PERMISSION_REQUIRED("permission_required", R.string.health_permission_required),
+        FOREGROUND_REQUIRED("foreground_required", R.string.health_foreground_required),
+        RETRYING("retrying", R.string.health_retrying),
+        RATE_LIMITED("rate_limited", R.string.health_rate_limited),
+        NO_DATA("no_data", R.string.health_no_data),
+        OK("ok", R.string.health_ok),
+        PORT_ERROR("port_error", R.string.health_port_error),
     }
 
     internal data class Snapshot(

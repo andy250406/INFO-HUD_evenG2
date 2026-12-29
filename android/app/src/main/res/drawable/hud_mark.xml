@@ -1,0 +1,11 @@
+<!-- Same two-pixel grid as assets/even-hub-icon.png, inset for launcher masks. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="22" android:viewportHeight="22">
+    <group android:translateX="5" android:translateY="5">
+        <path android:fillColor="#F4F4F4" android:pathData="
+            M1,2h3v1H2v2H1Z M8,2h3v3h-1V3H8Z
+            M1,7h1v2h2v1H1Z M10,7h1v3H8V9h2Z
+            M7,3h2v2H7Z M4,5h2v2H4Z M7,6h1v1H7Z M5,8h1v1H5Z" />
+    </group>
+</vector>

@@ -9,18 +9,18 @@ export type DateParts = typeof dateParts[number]
 type DateStyle = typeof dateStyles[number]
 export type TimeStyle = typeof timeStyles[number]
 export type FormatSettings = {
-  language: Language
+  language: Language | 'auto'
   dateParts: DateParts
   dateStyle: DateStyle
   timeStyle: TimeStyle
 }
 
 export const defaultFormat: FormatSettings = {
-  language: 'ko', dateParts: 'monthWeekday', dateStyle: 'textShort', timeStyle: 'h24',
+  language: 'auto', dateParts: 'monthWeekday', dateStyle: 'textShort', timeStyle: 'h24',
 }
 
 export const formatFields = {
-  language: Object.keys(languages) as Language[],
+  language: ['auto', ...Object.keys(languages)],
   dateParts, dateStyle: dateStyles, timeStyle: timeStyles,
 }
 
@@ -45,6 +45,12 @@ export function parseFormat(raw: string | null): FormatSettings | undefined {
   }
 }
 
+export function resolveLanguage(preference: FormatSettings['language'], browserLanguage = navigator.language): Language {
+  if (preference !== 'auto') return preference
+  const primary = browserLanguage?.split(/[-_]/)[0]?.toLowerCase()
+  return primary === 'ko' || primary === 'ja' ? primary : 'en'
+}
+
 export const locale = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP' } as const
 const weekday = {
   ko: new Intl.DateTimeFormat(locale.ko, { weekday: 'short' }),
@@ -61,7 +67,9 @@ export function effectiveTimeStyle(language: Language, style: TimeStyle): TimeSt
   return language === 'en' && (style === 'units24' || style === 'units12') ? 'h12' : style
 }
 
-export function formatTime(now: Date, { language, timeStyle }: FormatSettings) {
+export function formatTime(now: Date, settings: FormatSettings) {
+  const language = resolveLanguage(settings.language)
+  const { timeStyle } = settings
   const hour = now.getHours()
   const minute = now.getMinutes()
   const hour12 = hour % 12 || 12
@@ -77,7 +85,9 @@ export function formatTime(now: Date, { language, timeStyle }: FormatSettings) {
   return korean ? `${period} ${hour12}시 ${minute}분` : `${period}${hour12}時${minute}分`
 }
 
-export function formatDate(now: Date, { language, dateParts, dateStyle }: FormatSettings) {
+export function formatDate(now: Date, settings: FormatSettings) {
+  const language = resolveLanguage(settings.language)
+  const { dateParts, dateStyle } = settings
   const fullYear = now.getFullYear()
   const shortYear = pad(fullYear % 100)
   const month = now.getMonth() + 1

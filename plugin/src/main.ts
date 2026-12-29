@@ -2,11 +2,15 @@ import {
   CreateStartUpPageContainer, DeviceConnectType, ImageContainerProperty,
   ImageRawDataUpdate, ImageRawDataUpdateResult, OsEventTypeList, TextContainerProperty, waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
-import { makeCanvas, paintClock, paintSteps, paintWeather, panels, weatherKind, type PanelName, type Track } from './hud'
+import {
+  clearPanel, makeCanvas, paintClock, paintForecast, paintSteps, paintTimeOnly, paintWeather, panels, weatherKind,
+  type PanelName, type Track,
+} from './hud'
+import { forecastRows, parseForecast, sampleForecast, type ForecastHour } from './forecast'
 import { defaultSizes, isSize, parseSizes, sizeItems, sizeOptions } from './display-settings'
 import {
   dateParts, dateStyles, defaultFormat, effectiveTimeStyle, formatDate, formatTime, languages, locale,
-  parseFormat, setFormatField, timeStyles, type FormatSettings, type Language,
+  parseFormat, resolveLanguage, setFormatField, timeStyles, type FormatSettings, type Language,
 } from './display-format'
 import { messages, type Message } from './translations'
 
@@ -20,6 +24,7 @@ const canvases = {
   weather: makeCanvas('weather', preview),
   clock: makeCanvas('clock', preview),
   steps: makeCanvas('steps', preview),
+  forecast: makeCanvas('forecast', preview),
 }
 
 type Bridge = Awaited<ReturnType<typeof waitForEvenAppBridge>>
@@ -33,6 +38,12 @@ const compactStepsFormat = new Map<Language, Intl.NumberFormat>()
 let bridge: Bridge | undefined
 let ready = false
 let closing = false
+let timeOnly = false
+let lastTap = -Infinity
+let lastSwipe = -Infinity
+let forecastUntil = 0
+let forecastTimer: number | undefined
+let forecast: ForecastHour[] | undefined
 let sending = false
 let repaintRequested = false
 const painted = new Map<PanelName, string>()
@@ -54,7 +65,7 @@ let stepMessage: Message | undefined
 let weatherMessage: Message | undefined
 
 function translate(key: Message) {
-  return messages[formatting.language][key]
+  return messages[resolveLanguage(formatting.language)][key]
 }
 
 function renderMessages() {
@@ -122,6 +133,9 @@ const sizeInputs = sizeItems.map(item => {
     if (!isSize(value)) return
     sizes[item] = value
     editedSizes.add(item)
+    if (item === 'forecastText' && (demo || forecast?.some(row => row.validUntil > Date.now()))) {
+      showForecast()
+    }
     render()
     persistSettings()
   })
@@ -148,11 +162,13 @@ const formatInputs = [
 })
 
 const languageMenu = document.querySelector<HTMLDetailsElement>('#language')!
-const languageButtons = (Object.keys(languages) as Language[]).map(language => {
+const languageButtons = (['auto', ...Object.keys(languages)] as FormatSettings['language'][]).map(language => {
   const button = document.createElement('button')
   button.type = 'button'
-  button.lang = language
-  button.textContent = languages[language]
+  if (language !== 'auto') {
+    button.lang = language
+    button.textContent = languages[language]
+  }
   button.addEventListener('click', () => {
     formatting.language = language
     editedFormats.add('language')
@@ -168,10 +184,13 @@ const languageButtons = (Object.keys(languages) as Language[]).map(language => {
 const translatedNodes = document.querySelectorAll<HTMLElement>('[data-message]')
 
 function refreshSettingsUI() {
-  const language = formatting.language
+  const language = resolveLanguage(formatting.language)
   document.documentElement.lang = locale[language]
   for (const node of translatedNodes) node.textContent = translate(node.dataset.message as Message)
-  for (const { language: code, button } of languageButtons) button.setAttribute('aria-pressed', String(code === language))
+  for (const { language: code, button } of languageButtons) {
+    if (code === 'auto') button.textContent = translate('automatic')
+    button.setAttribute('aria-pressed', String(code === formatting.language))
+  }
   for (const { item, label, select } of sizeInputs) {
     label.textContent = translate(item)
     select.replaceChildren(...sizeOptions.map((name, index) => new Option(translate(name), String(index))))
@@ -190,6 +209,12 @@ function refreshSettingsUI() {
   }
   renderMessages()
 }
+
+window.addEventListener('languagechange', () => {
+  if (formatting.language !== 'auto') return
+  refreshSettingsUI()
+  render()
+})
 
 function dayOf(now: Date) {
   const month = String(now.getMonth() + 1).padStart(2, '0')
@@ -227,14 +252,64 @@ async function pushToGlasses() {
   }
 }
 
+function hideForecast() {
+  forecastUntil = 0
+  window.clearTimeout(forecastTimer)
+  forecastTimer = undefined
+}
+
+function showForecast() {
+  hideForecast()
+  forecastUntil = Date.now() + 5_000
+  forecastTimer = window.setTimeout(() => {
+    hideForecast()
+    if (!closing) render()
+  }, 5_000)
+}
+
+function toggleForecast() {
+  if (closing) return
+  if (forecastUntil > Date.now()) hideForecast()
+  else showForecast()
+  render()
+}
+
+function renderForecast(now: Date) {
+  if (now.getTime() >= forecastUntil) {
+    paint('forecast', 'blank', () => clearPanel(canvases.forecast))
+    return ''
+  }
+  const hours = demo ? sampleForecast(now) : forecast ?? []
+  const rows = forecastRows(hours, now.getTime(), translate('now'))
+  const empty = translate(forecast === undefined && weather ? 'forecastUpgrade' : 'forecastMissing')
+  paint('forecast', JSON.stringify([rows, empty, sizes.forecastText]),
+    () => paintForecast(canvases.forecast, rows, empty, sizes.forecastText))
+  const summary = rows.map(row =>
+    [row.time, translate(weatherKind(row.code) ?? 'unavailable'), row.degrees, row.chance, row.amount].join(' '),
+  ).join(', ')
+  return ', ' + (summary ? translate('forecast') + ' ' + summary : empty)
+}
+
 function render() {
   const now = new Date()
-  const date = formatDate(now, formatting)
+  const forecastLabel = renderForecast(now)
   const time = formatTime(now, formatting)
+  if (timeOnly) {
+    // Send opaque black frames once to erase the previous side images on the glasses.
+    paint('weather', 'blank', () => clearPanel(canvases.weather))
+    paint('steps', 'blank', () => clearPanel(canvases.steps))
+    paint('clock', JSON.stringify(['timeOnly', time, sizes.time]),
+      () => paintTimeOnly(canvases.clock, time, sizes.time))
+    preview.ariaLabel = time + forecastLabel
+    renderMessages()
+    void pushToGlasses()
+    return
+  }
+  const date = formatDate(now, formatting)
   const conditions = demo ? { temperature: 21, code: 2 } :
     weather && now.getTime() < weather.validUntil ? weather : undefined
   const today = steps?.day === dayOf(now) ? steps : undefined
-  const language = formatting.language
+  const language = resolveLanguage(formatting.language)
   if (today && today.count >= 1_000_000 && !compactStepsFormat.has(language)) {
     compactStepsFormat.set(language, new Intl.NumberFormat(locale[language], { notation: 'compact' }))
   }
@@ -252,7 +327,7 @@ function render() {
     () => paintSteps(canvases.steps, stepsLabel, stale, sizes))
   const header = track ? [track.title, track.artist].filter(Boolean).join(' - ') : date
   const degrees = conditions ? Math.round(conditions.temperature) + '°C' : translate('unavailable')
-  preview.ariaLabel = `${header} ${time}, ${translate('weather')} ${translate(weatherKind(conditions?.code) ?? 'unavailable')}, ${translate('temperature')} ${degrees}, ${translate('steps')} ${stepsLabel}`
+  preview.ariaLabel = `${header} ${time}, ${translate('weather')} ${translate(weatherKind(conditions?.code) ?? 'unavailable')}, ${translate('temperature')} ${degrees}, ${translate('steps')} ${stepsLabel}${forecastLabel}`
   renderMessages()
   void pushToGlasses()
 }
@@ -278,6 +353,7 @@ async function receiveSteps() {
       steps = undefined
       media = undefined
       weather = undefined
+      forecast = undefined
       weatherMessage = undefined
       stepMessage = 'badCode'
       return
@@ -289,12 +365,15 @@ async function receiveSteps() {
       steps = undefined
       media = undefined
       weather = undefined
+      forecast = undefined
       weatherMessage = undefined
       stepMessage = 'updateHealth'
       return
     }
     const now = new Date()
     const day = dayOf(now)
+    forecast = data.weatherEnabled && Array.isArray(data.forecast)
+      ? parseForecast(data.forecast, now.getTime()) : undefined
     const cached = data.weather
     weather = Number.isFinite(cached?.temperature) && Number.isInteger(cached?.code)
       && Number.isSafeInteger(cached?.validUntil) && cached.validUntil > now.getTime()
@@ -359,6 +438,7 @@ document.querySelector<HTMLFormElement>('#pairing')!.addEventListener('submit', 
     steps = undefined
     media = undefined
     weather = undefined
+    forecast = undefined
     render()
     void receiveSteps()
   } catch {
@@ -396,18 +476,42 @@ async function connectGlasses() {
   if (editedSizes.size || editedFormats.size) persistSettings()
   pairing = storedPairing || pairing
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
-    containerTotalNum: 4,
-    imageObject: panelNames.map(name => new ImageContainerProperty(panels[name])),
+    containerTotalNum: panelNames.length + 1,
+    // Keep the SDK's input target behind the opaque corner of the weather image.
+    imageObject: panelNames.map((name, i) => new ImageContainerProperty({ ...panels[name], zOrderIndex: i + 1 })),
     textObject: [new TextContainerProperty({
-      containerID: 4, containerName: 'input', xPosition: 278, yPosition: 82, width: 20, height: 20,
-      borderWidth: 0, paddingLength: 0, content: '', isEventCapture: 1,
+      containerID: 4, containerName: 'input', xPosition: panels.weather.xPosition, yPosition: panels.weather.yPosition,
+      width: 20, height: 20, zOrderIndex: 0, textColor: 0, borderColor: 0,
+      borderWidth: 0, paddingLength: 0, content: ' ', isEventCapture: 1,
     })],
   }))
   if (result !== 0) console.warn('HUD startup page status', result)
   ready = true
   bridge.onEvenHubEvent(event => {
-    const type = event.sysEvent?.eventType ?? event.textEvent?.eventType
+    if (closing) return
+    const input = event.sysEvent ?? event.textEvent
+    if (!input) return
+    // CLICK_EVENT is protobuf value zero and can be omitted from the input payload.
+    const type = input.eventType ?? OsEventTypeList.CLICK_EVENT
+    if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+      const now = performance.now()
+      if (now - lastSwipe < 200) return
+      lastSwipe = now
+      toggleForecast()
+      return
+    }
+    if (type === OsEventTypeList.CLICK_EVENT) {
+      // A single physical tap can be forwarded as both a system and a text event.
+      const now = performance.now()
+      if (now - lastTap < 150) return
+      lastTap = now
+      hideForecast()
+      timeOnly = !timeOnly
+      render()
+    }
     if (type === OsEventTypeList.FOREGROUND_ENTER_EVENT) restoreDisplay()
+    if (type === OsEventTypeList.FOREGROUND_EXIT_EVENT || type === OsEventTypeList.DOUBLE_CLICK_EVENT ||
+        type === OsEventTypeList.SYSTEM_EXIT_EVENT || type === OsEventTypeList.ABNORMAL_EXIT_EVENT) hideForecast()
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       closing = true
       void bridge!.shutDownPageContainer(1)
@@ -421,6 +525,14 @@ async function connectGlasses() {
 }
 
 if (demo) {
+  preview.style.cursor = 'pointer'
+  preview.style.touchAction = 'pan-x'
+  preview.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.button === 0) preview.setPointerCapture(event.pointerId)
+  })
+  preview.addEventListener('pointerup', event => {
+    if (preview.hasPointerCapture(event.pointerId)) toggleForecast()
+  })
   document.querySelector<HTMLElement>('#demo-label')!.hidden = false
   document.querySelector<HTMLElement>('#pairing')!.hidden = true
 }
