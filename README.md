@@ -17,11 +17,11 @@ Even Realities G2의 576×288 화면 상단에 날씨, 날짜, 시간, 걸음수
 
 ## 설치 및 배포
 
-플러그인 **0.8.3**과 Android 보조 앱 **0.5.4**를 함께 사용하세요. 보조 앱은 아래 두 APK 중 하나만 설치하면 됩니다. 삼성 헬스 심박수를 최대 10분 동안 표시하려면 양쪽을 업데이트해야 합니다.
+플러그인 **0.8.4**와 Android 보조 앱 **0.5.4**를 함께 사용하세요. 보조 앱은 아래 두 APK 중 하나만 설치하면 됩니다. 삼성 헬스 심박수를 최대 10분 동안 표시하려면 양쪽을 업데이트해야 합니다.
 
 | 다운로드 | 용도 |
 | --- | --- |
-| [G2 Info HUD 플러그인 0.8.3 (.ehpk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/even-g2-info-hud-0.8.3.ehpk) | Even Hub 개발자 포털의 기존 앱에 새 빌드로 업로드 |
+| [G2 Info HUD 플러그인 0.8.4 (.ehpk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.4/even-g2-info-hud-0.8.4.ehpk) | Even Hub 개발자 포털의 기존 앱에 새 빌드로 업로드 |
 | [Android Basic 0.5.4 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/g2-info-hud-android-0.5.4-samsung-basic.apk) **권장** | 걸음수, 삼성 헬스 심박수, 날씨 연동. 알림 접근 없이 사용하며 곡명과 가수는 표시하지 않음 |
 | [Android 전체판 0.5.4 (.apk)](https://raw.githubusercontent.com/andy250406/INFO-HUD_evenG2/downloads-v0.8.3/g2-info-hud-android-0.5.4-samsung-debug.apk) | Basic 기능과 재생 중인 곡명·가수 표시. 알림 접근이 필요하며 Play 프로텍트가 설치를 차단할 수 있음 |
 

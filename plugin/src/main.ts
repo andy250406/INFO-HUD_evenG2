@@ -537,8 +537,8 @@ async function connectGlasses() {
     if (type === OsEventTypeList.FOREGROUND_EXIT_EVENT || type === OsEventTypeList.DOUBLE_CLICK_EVENT ||
         type === OsEventTypeList.SYSTEM_EXIT_EVENT || type === OsEventTypeList.ABNORMAL_EXIT_EVENT) hideForecast()
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
-      closing = true
-      void bridge!.shutDownPageContainer(1)
+      // The host can cancel this prompt. Stop processing only on an exit event.
+      void bridge!.shutDownPageContainer(1).catch(error => console.warn('Unable to open the Even Hub exit prompt', error))
     }
     if (type === OsEventTypeList.SYSTEM_EXIT_EVENT || type === OsEventTypeList.ABNORMAL_EXIT_EVENT) closing = true
   })
